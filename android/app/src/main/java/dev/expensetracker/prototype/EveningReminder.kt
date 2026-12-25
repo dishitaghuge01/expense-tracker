@@ -49,8 +49,7 @@ class EveningReminder(private val context: Context) {
     }
 
     /** True when the phone's settings would hide the reminder. */
-    fun blocked(): Boolean = !notifications.areNotificationsEnabled() ||
-        notifications.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+    fun blocked(): Boolean = notificationsBlocked(context, CHANNEL)
 
     /** A force stop removes the job; opening the app in any way puts it back. */
     fun ensureScheduled() {

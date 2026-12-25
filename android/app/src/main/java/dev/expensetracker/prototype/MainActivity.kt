@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
-                HomeScreen(::openQuickAdd, ::offerTile) {
+                HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications) {
                     ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
                 }
             }
@@ -97,7 +97,12 @@ class MainActivity : ComponentActivity() {
     private fun setReminder(enabled: Boolean) {
         reminder.set(enabled, reminder.time)
         readReminder()
-        if (enabled && reminder.blocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (enabled) allowNotifications()
+    }
+
+    /** Asked only once there is something to notify about: the reminder or a monthly limit. */
+    private fun allowNotifications() {
+        if (reminder.blocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -127,7 +132,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminderRow: @Composable () -> Unit) {
+private fun HomeScreen(
+    openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, reminderRow: @Composable () -> Unit,
+) {
     val store = LocalContext.current.expenses
     val today = store.today()
     var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
@@ -186,13 +193,14 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminder
                 Text("Only what you have added. Private to this phone.", style = MaterialTheme.typography.bodySmall)
             }
             items(repeating.filter { it.isDue(today) }, key = { "due-${it.id}" }) { DueCard(it) }
-            items(view?.categories.orEmpty()) { AmountRow(it.name ?: "Uncategorised", null, it.netPaise) }
+            items(view?.categories.orEmpty()) { CategoryRow(it) }
             item {
                 TextButton(onClick = { showShortcuts = !showShortcuts }) {
                     Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
                 }
                 if (showShortcuts) ShortcutHelp(offerTile)
                 RepeatingList(repeating)
+                LimitList(onLimitSet)
                 reminderRow()
                 HorizontalDivider()
             }

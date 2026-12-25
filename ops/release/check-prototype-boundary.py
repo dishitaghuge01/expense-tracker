@@ -13,7 +13,7 @@ manifest = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml").getroot()
 permissions = {node.attrib[NS + "name"] for node in manifest.findall("uses-permission")}
 assert permissions == {
     "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED",
-}, "Only the evening reminder needs permissions; SMS access is out of v1"
+}, "Only the evening reminder and limit alerts need permissions; SMS access is out of v1"
 application = manifest.find("application")
 assert application is not None
 assert application.attrib[NS + "allowBackup"] == "false"
