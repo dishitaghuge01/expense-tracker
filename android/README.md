@@ -43,6 +43,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 11. In the repeating expenses section, add one due today. It appears at the top of the home screen, and the quick-entry box shows “1 due”. Add it: the expense and total appear and the card goes. Check Change and Skip the same way, then delete the repeating expense; the added expense stays.
 12. In the monthly limits section, set ₹100 for a category. Spending ₹80 gives one alert after about five seconds and ₹100 gives another; neither shows an amount or repeats. Reopen the limit and type: the old number is replaced. These alerts will not come again for that category this month, even if the expenses are deleted.
 13. In the backup section, make a backup and save it to Downloads and to a cloud folder. Add another expense, then restore: a wrong password is refused, the warning counts what will be deleted, and only the backed-up expenses remain. Use made-up expenses only.
-14. Check large text, a screen reader and rotation while typing.
+14. Export a month and then all months to Downloads. The warning about having no password comes first. Open the file in a spreadsheet app: the amounts add up to the total in the app, and ₹ and Indian-language notes are readable. Delete the files afterwards.
+15. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.

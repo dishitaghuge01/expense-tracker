@@ -17,6 +17,8 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 
 - **Backup.** The ledger's key cannot leave the phone, so a backup is a second SQLCipher database locked with the user's password (at least 8 characters, 256,000 rounds of PBKDF2). A 60-byte header holds the format, schema, time and a SHA-256 checksum, which tells a damaged file from a wrong password; it holds no expenses. Rows are copied one by one between databases the app created, so a restored file never supplies tables or triggers. An older schema is migrated first and a newer one is refused. Restore replaces, never merges. Saving counts only after the file is read back and matches. The reminder setting is not included. The automatic Android backup stays off.
 
+- **Spreadsheet export.** `ExpenseSheet` writes UTF-8 CSV with a byte order mark so Excel reads ₹ and Indian languages, dates as `YYYY-MM-DD`, amounts as plain exact numbers, and an apostrophe before any text a spreadsheet would run as a formula. The file is built in memory when the user has picked where to save it, so no unprotected copy stays in the app, and it is read back like a backup.
+
 **Out of v1, kept for a possible SMS helper:** the alert pipeline, SMS receiver, notification listener, history scan, bank parsers, coverage screens and Play SMS declaration. `CaptureAccess`, `capture_observation`, `coverage_check` and the capture settings stay in the code unused.
 
 **Order of work**
@@ -33,6 +35,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2b. Repeating entries | Rent, bills and similar: amount, category, note and day of the month. When one is due the app offers it and the person confirms or changes the amount; it never adds spending by itself. A short month uses its last day. New table, so Room schema 4 with a tested migration from 3. | Each month is offered once, a skipped month stays skipped, and existing expenses survive the migration. |
 | 2c. Budgets | A monthly amount per category in the existing `personal_budget` table, with spent and left on the home screen. One alert at 80% and one at 100% per category and month, using the existing `budget_alerts` markers. A limit stays in force until changed; unspent money does not carry over. Built 25 December. | Totals match the entries after add, edit, delete and undo; no alert repeats. |
 | 2d. Backup and restore | As described above. | A ledger moves to an install with a different key; every refused file leaves the phone unchanged. Built 25 December. |
+| 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ## 1. System layout and environments
