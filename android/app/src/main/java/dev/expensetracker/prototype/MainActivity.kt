@@ -1,15 +1,20 @@
 package dev.expensetracker.prototype
 
+import android.Manifest
 import android.app.StatusBarManager
+import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,13 +45,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.Inr
 import dev.expensetracker.prototype.data.ledger.ExpenseEntry
 import dev.expensetracker.prototype.data.ledger.MonthView
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -53,13 +63,56 @@ import kotlinx.coroutines.launch
 
 private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
+private data class ReminderState(val enabled: Boolean, val time: LocalTime, val blocked: Boolean)
+
 class MainActivity : ComponentActivity() {
+    private val reminder by lazy { EveningReminder(this) }
+    private var reminderState by mutableStateOf(ReminderState(false, LocalTime.MIDNIGHT, false))
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { readReminder() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        setContent { MaterialTheme { HomeScreen(::openQuickAdd, ::offerTile) } }
+        setContent {
+            MaterialTheme {
+                HomeScreen(::openQuickAdd, ::offerTile) {
+                    ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
+                }
+            }
+        }
     }
+
+    /** Notifications can be blocked from the phone's settings while this screen is in the background. */
+    override fun onResume() {
+        super.onResume()
+        readReminder()
+    }
+
+    private fun readReminder() {
+        reminderState = ReminderState(reminder.enabled, reminder.time, reminder.blocked())
+    }
+
+    private fun setReminder(enabled: Boolean) {
+        reminder.set(enabled, reminder.time)
+        readReminder()
+        if (enabled && reminder.blocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun pickTime() = TimePickerDialog(
+        this,
+        { _, hour, minute ->
+            reminder.set(reminder.enabled, LocalTime.of(hour, minute))
+            readReminder()
+        },
+        reminder.time.hour, reminder.time.minute, DateFormat.is24HourFormat(this),
+    ).show()
+
+    private fun openNotificationSettings() = startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+    )
 
     private fun openQuickAdd() = startActivity(Intent(this, QuickAddActivity::class.java))
 
@@ -73,7 +126,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit) {
+private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminderRow: @Composable () -> Unit) {
     val store = LocalContext.current.expenses
     val today = store.today()
     var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
@@ -126,6 +179,7 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit) {
                     Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
                 }
                 if (showShortcuts) ShortcutHelp(offerTile)
+                reminderRow()
                 HorizontalDivider()
             }
             val entries = view?.entries.orEmpty()
@@ -151,6 +205,40 @@ private fun AmountRow(title: String, detail: String?, paise: Long, modifier: Mod
             detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
         Text(Inr.formatPaise(paise))
+    }
+}
+
+@Composable
+private fun ReminderRow(
+    state: ReminderState, setEnabled: (Boolean) -> Unit, pickTime: () -> Unit, openSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(state.enabled, role = Role.Switch, onValueChange = setEnabled)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Evening reminder")
+                Text("Asks once a day if you paid for anything.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = state.enabled, onCheckedChange = null)
+        }
+        if (state.enabled) {
+            if (state.blocked) {
+                Text(
+                    "Notifications are off for this app, so the reminder can't show.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = openSettings) { Text("Turn on notifications") }
+            } else {
+                val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+                TextButton(onClick = pickTime) {
+                    Text("Around ${DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(state.time)} · Change")
+                }
+            }
+        }
     }
 }
 

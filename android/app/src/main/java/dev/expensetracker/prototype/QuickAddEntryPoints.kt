@@ -14,7 +14,7 @@ import android.widget.RemoteViews
 private fun quickAddIntent(context: Context) =
     Intent(context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-private fun quickAddPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+internal fun quickAddPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
     context, 0, quickAddIntent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 )
 
