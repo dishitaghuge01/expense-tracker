@@ -18,16 +18,22 @@ This section is current. Everything after it is the November record, kept for re
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
 - SMS permissions, the permission check and the fictional demo were removed.
 
-**Verified on Windows:** 83 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.1.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
+**Verified on Windows:** 84 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.1.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
 
-**Not verified:** nothing in 0.1.0 has run on a phone yet. The 38 Android tests compile but the two new ones, and the changed migration test, have never been executed. Which gestures the T3 Pro offers is unchecked. The first attempt to connect it stopped at USB: Windows reported a device descriptor failure, so nothing was installed. The “Gestures” list with one-finger swipes is TalkBack's, not the shortcut setting to look for.
+**Verified on the vivo (Android 16), 25 December:** app 0.1.0 installs and starts. All 38 Android storage tests passed at source `2e692a9`, including the two new ones and the changed migration test. See [the device record](ops/release/device-storage-verification.md) for the method; this phone freezes background test processes after about 10 seconds, so tests run one at a time.
+
+**Raw database key:** the random key now goes to SQLCipher in raw form, skipping a slow password-stretching step on every connection. All 38 Android tests passed again with it, in 55 seconds instead of 126. Databases made by earlier 0.1.0 builds cannot be opened by it. The vivo still runs the earlier build and holds an entry the owner typed; do not clear or replace it without the owner's agreement.
+
+**Seen working on the vivo, earlier build:** the owner added an expense and the home screen totalled it. Quick add opened in 0.9 seconds from a cold start with the keyboard and all ten categories.
+
+**Not verified:** undo, edit, delete, the tile and the widget on a phone. The “Gestures” list with one-finger swipes is TalkBack's, not the shortcut setting to look for.
 
 **This batch was written and checked by one session**, not the three separate agents described in the workflow document.
 
 **Next**
 
 1. With the owner present, run the phone check in [android/README.md](android/README.md) on the vivo and record its gesture menu path.
-2. Run the Android tests on it using the method in `ops/release/device-storage-verification.md`.
+2. Agree with the owner how to move the vivo to the raw key build, then install it there.
 3. Add the evening reminder, repeating entries and budgets.
 
 **Standing requirements**

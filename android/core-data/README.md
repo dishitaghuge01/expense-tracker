@@ -9,7 +9,7 @@ Implements the storage boundary in build plan §4 using Room 2.8.3, SQLCipher fo
 - Missing keys, corrupted envelopes and existing database/journal files without their secret fail closed. Nothing is silently erased, regenerated over existing data or opened as plaintext.
 - Wrapping does not require a biometric prompt; background access and the eventual UI lock are independent as specified.
 - `EncryptedRoomFactory`: caller-supplied Room class and explicit migrations, SQLCipher native initialization, foreign keys enabled, no destructive-migration fallback and immediate opening/key/schema verification. Run on a worker thread. Keep the returned handle alive while using the database, then close it to clear the retained factory secret.
-- `PreservingCipherFactory`: uses SQLCipher's SQLiteOpenHelper/Room interface with an explicit non-deleting corruption handler. Upstream's default adapter supplies a null handler, which can invoke destructive corruption recovery. Minimum-supported-version deletion is disabled (zero).
+- `PreservingCipherFactory`: uses SQLCipher's SQLiteOpenHelper/Room interface with an explicit non-deleting corruption handler. Upstream's default adapter supplies a null handler, which can invoke destructive corruption recovery. Minimum-supported-version deletion is disabled (zero). The 256-bit random secret is passed as a raw key, so SQLCipher does not stretch it again on every connection.
 - SQLCipher Java logging is disabled and core cipher logging is disabled with a checked `PRAGMA cipher_log = 'off'` query on open. This setter returns a row: do not use `execSQL` or the destination `none`. JNI/library log behavior still needs a full privacy review before release; this is not a completed dependency audit.
 
 ## Ledger schema and DAOs
