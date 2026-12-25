@@ -64,9 +64,10 @@ private fun backupProblem(failure: Exception): String = when ((failure as? Backu
 private fun dateOf(moment: Instant): LocalDate = ReportingDates.today(Clock.fixed(moment, ZoneOffset.UTC))
 
 private fun describe(contents: LedgerContents): String {
-    fun count(number: Int, one: String) = "$number $one${if (number == 1) "" else "s"}"
-    return "${count(contents.expenses, "expense")}, ${count(contents.repeating, "repeating expense")} and " +
-        count(contents.limits, "monthly limit")
+    val parts = listOf(
+        contents.expenses to "expense", contents.repeating to "repeating expense", contents.limits to "monthly limit",
+    ).filter { it.first > 0 }.map { (number, name) -> "$number $name${if (number == 1) "" else "s"}" }
+    return if (parts.size < 2) parts.firstOrNull() ?: "no expenses" else parts.dropLast(1).joinToString() + " and " + parts.last()
 }
 
 /** What the home screen's backup section can do. The pickers and dialogs live outside the scrolling list. */
