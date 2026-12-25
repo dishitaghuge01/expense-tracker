@@ -162,4 +162,38 @@ class LocalLedgerDeviceTest {
         assertEquals(record.amountPaise, corrected.amountPaise)
         assertEquals(record.reportDate, corrected.reportDate)
     }
+
+    @Test fun typedEntryCanBeCorrectedAndDeletedButADetectedPaymentCannot() = withDatabase { _, db ->
+        val dao = db.ledger()
+        val category = PersonalCategoryEntity(id(), null, "Groceries")
+        dao.insertCategory(category)
+        val typed = ManualEntry.create(45_000, category.id, "Synthetic shop", LocalDate.of(2026, 11, 8), now)
+        dao.recordManual(typed)
+        val earlier = typed.reportDate.minusDays(1)
+        assertEquals(1, dao.editManual(typed.id, 54_000, null, category.id, earlier, 1, now))
+        assertEquals(0, dao.editManual(typed.id, 1, null, category.id, earlier, 1, now))
+        val edited = dao.transaction(typed.id)!!
+        assertEquals(54_000L, edited.amountPaise)
+        assertEquals(earlier, edited.reportDate)
+        assertEquals(2L, edited.localVersion)
+        assertEquals(0, dao.deleteManual(typed.id, 1))
+        assertEquals(1, dao.deleteManual(typed.id, 2))
+        assertNull(dao.transaction(typed.id))
+
+        val detected = record()
+        dao.recordDetected(detected, observation(detected))
+        assertEquals(0, dao.editManual(detected.id, 1, null, category.id, earlier, 1, now))
+        assertEquals(0, dao.deleteManual(detected.id, 1))
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { dao.recordManual(record()) } }
+        assertEquals(detected, dao.transaction(detected.id))
+    }
+
+    @Test fun baseCategoriesAreSeededOnceAndUserChangesSurvive() = withDatabase { _, db ->
+        val dao = db.ledger()
+        val seed = PersonalCategoryEntity(id(), "groceries", "Groceries")
+        dao.seedCategories(listOf(seed))
+        dao.archiveCategory(seed.id, now)
+        dao.seedCategories(listOf(seed.copy(id = id())))
+        assertTrue(dao.observeActiveCategories().first().isEmpty())
+    }
 }

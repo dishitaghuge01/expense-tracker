@@ -10,7 +10,7 @@ import dev.expensetracker.model.Inr
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
 import dev.expensetracker.prototype.data.EncryptedRoomFactory
 
-/** Local ledger and inactive rule storage; cache, sync and capture remain pending. */
+/** Local ledger and inactive rule storage; cache, sync and automatic capture remain pending. */
 @Database(
     entities = [AccountAliasEntity::class, PersonalCategoryEntity::class, PersonalBudgetEntity::class,
         LocalTransactionEntity::class, CaptureObservationEntity::class,
@@ -59,9 +59,12 @@ internal object LedgerConstraints : RoomDatabase.Callback() {
                     BEGIN SELECT RAISE(ABORT, 'AMOUNT_OUT_OF_RANGE'); END""")
             }
         }
-        db.execSQL("""CREATE TRIGGER IF NOT EXISTS captured_amount_date_immutable
+        // Replaces captured_amount_date_immutable, which also blocked correcting a typed entry.
+        db.execSQL("DROP TRIGGER IF EXISTS captured_amount_date_immutable")
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS detected_amount_date_immutable
             BEFORE UPDATE ON local_transaction
-            WHEN NEW.amountPaise != OLD.amountPaise OR NEW.reportDate != OLD.reportDate
+            WHEN (NEW.amountPaise != OLD.amountPaise OR NEW.reportDate != OLD.reportDate)
+                AND (OLD.reasonCode != '$MANUAL_ENTRY' OR OLD.sharedId IS NOT NULL)
             BEGIN SELECT RAISE(ABORT, 'IMMUTABLE_PAYMENT_FIELDS'); END""")
     }
 }

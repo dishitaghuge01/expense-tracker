@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import dev.expensetracker.model.Inr
+import dev.expensetracker.model.TransactionStatus
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -67,7 +69,47 @@ abstract class LocalLedgerDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertObservationRow(observation: CaptureObservationEntity)
 
-    /** For a normalized detected event or approved statement row, never a blank-entry UI. */
+    @Query("SELECT COUNT(*) FROM personal_category")
+    protected abstract suspend fun categoryCount(): Int
+
+    /** First run only: archived or renamed categories count, so user changes are never undone. */
+    @Transaction
+    open suspend fun seedCategories(categories: List<PersonalCategoryEntity>) {
+        if (categoryCount() == 0) categories.forEach { insertCategory(it) }
+    }
+
+    /** An expense the user typed. It is confirmed by the act of entering it and has no observation. */
+    @Transaction
+    open suspend fun recordManual(record: LocalTransactionEntity) {
+        require(record.reasonCode == MANUAL_ENTRY && record.status == TransactionStatus.CONFIRMED) { "NOT_A_MANUAL_ENTRY" }
+        require(record.sharedId == null && record.shareVersion == null && record.shareState == "private") {
+            "NEW_RECORD_MUST_BE_PRIVATE"
+        }
+        insertTransactionRow(record)
+    }
+
+    @Query("""UPDATE local_transaction SET amountPaise = :amountPaise, merchantLabel = :label, categoryId = :categoryId,
+        reportDate = :date, localVersion = localVersion + 1, updatedAt = :at
+        WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807
+        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+    protected abstract suspend fun editManualRow(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+    ): Int
+
+    /** Returns 0 for a stale version, a detected payment or an entry that is already shared. */
+    suspend fun editManual(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+    ): Int {
+        Inr.requireAmount(amountPaise)
+        label?.let { requireLabel(it, 80) }
+        return editManualRow(id, amountPaise, label, categoryId, date, expectedVersion, at)
+    }
+
+    @Query("""DELETE FROM local_transaction WHERE id = :id AND localVersion = :expectedVersion
+        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+    abstract suspend fun deleteManual(id: UUID, expectedVersion: Long): Int
+
+    /** For a normalized detected event or approved statement row. Typed entries use [recordManual]. */
     @Transaction
     open suspend fun recordDetected(record: LocalTransactionEntity, observation: CaptureObservationEntity): ObservationCommit {
         require(record.sharedId == null && record.shareVersion == null && record.shareState == "private") {

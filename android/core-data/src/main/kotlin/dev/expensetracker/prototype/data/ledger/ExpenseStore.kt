@@ -1,0 +1,136 @@
+package dev.expensetracker.prototype.data.ledger
+
+import android.content.Context
+import dev.expensetracker.model.Accounting
+import dev.expensetracker.model.AccountingRecord
+import dev.expensetracker.model.LedgerKey
+import dev.expensetracker.model.LedgerKind
+import dev.expensetracker.model.ReportingDates
+import dev.expensetracker.model.TransactionStatus
+import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+data class CategoryChoice(val id: UUID, val name: String)
+data class ExpenseEntry(
+    val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID?, val categoryName: String?,
+    val date: LocalDate, val version: Long,
+)
+data class CategoryTotal(val name: String?, val netPaise: Long)
+data class MonthView(val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>)
+
+/** The app's one entry point to saved expenses. Keeps Room and encryption types out of the screens. */
+class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC()) {
+    private val application = context.applicationContext
+    private val opening = Mutex()
+    // Held for the life of the process; the tile, widget and home screen all share it.
+    private var handle: EncryptedDatabaseHandle<LocalLedgerDatabase>? = null
+
+    private suspend fun ledger(): LocalLedgerDao = opening.withLock {
+        handle ?: withContext(Dispatchers.IO) {
+            LocalLedgerDatabase.open(application, LOCAL_SUBJECT).also { opened ->
+                try {
+                    opened.database.ledger().seedCategories(
+                        BASE_CATEGORIES.map { (code, name) -> PersonalCategoryEntity(UUID.randomUUID(), code, name) },
+                    )
+                } catch (failure: Exception) {
+                    opened.close()
+                    throw failure
+                }
+            }
+        }.also { handle = it }
+    }.database.ledger()
+
+    fun today(): LocalDate = ReportingDates.today(clock)
+
+    /** Most used in the last 90 days first, so the usual choice stays under the thumb. */
+    suspend fun categories(): List<CategoryChoice> {
+        val dao = ledger()
+        val today = today()
+        val uses = dao.observeTransactions(today.minusDays(90), today).first().groupingBy { it.categoryId }.eachCount()
+        val seedOrder = BASE_CATEGORIES.map { it.first }
+        return dao.observeActiveCategories().first()
+            .sortedWith(
+                compareByDescending<PersonalCategoryEntity> { uses[it.id] ?: 0 }
+                    .thenBy { category -> seedOrder.indexOf(category.seedCode).let { if (it < 0) seedOrder.size else it } },
+            )
+            .map { CategoryChoice(it.id, it.name) }
+    }
+
+    /** Returns the new entry's ID; its version is 1 until edited. */
+    suspend fun add(amountPaise: Long, categoryId: UUID, note: String, date: LocalDate): UUID {
+        requireNotFuture(date)
+        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
+        ledger().recordManual(record)
+        return record.id
+    }
+
+    /** False when the entry changed or disappeared since it was shown. */
+    suspend fun edit(entry: ExpenseEntry, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate): Boolean {
+        requireNotFuture(date)
+        return ledger().editManual(
+            entry.id, amountPaise, ManualEntry.cleanLabel(note), categoryId, date, entry.version, clock.instant(),
+        ) == 1
+    }
+
+    suspend fun delete(id: UUID, version: Long): Boolean = ledger().deleteManual(id, version) == 1
+
+    fun observeMonth(month: YearMonth): Flow<MonthView> = flow {
+        val dao = ledger()
+        emitAll(
+            combine(
+                dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeActiveCategories(),
+            ) { records, categories -> monthView(month, records, categories.associate { it.id to it.name }) },
+        )
+    }
+
+    private fun requireNotFuture(date: LocalDate) = require(!date.isAfter(today())) { "FUTURE_DATE" }
+
+    companion object {
+        /** Until Google sign-in exists there is one local ledger; sign-in must adopt it, not start empty. */
+        private const val LOCAL_SUBJECT = "local-device-owner"
+        private val ledgerKey = LedgerKey(LedgerKind.PERSONAL, UUID(0, 0))
+
+        internal val BASE_CATEGORIES = listOf(
+            "groceries" to "Groceries", "eating_out" to "Eating out", "transport" to "Transport",
+            "shopping" to "Shopping", "utilities" to "Utilities", "housing" to "Housing",
+            "healthcare" to "Healthcare", "education" to "Education", "family_support" to "Family support",
+            "other" to "Other",
+        )
+
+        internal fun monthView(
+            month: YearMonth, records: List<LocalTransactionEntity>, names: Map<UUID, String>,
+        ): MonthView {
+            val summary = Accounting.summarize(ledgerKey, month, records.map {
+                AccountingRecord(
+                    id = it.id, ledger = ledgerKey, payerId = ledgerKey.id, kind = it.kind, amountPaise = it.amountPaise,
+                    reportDate = it.reportDate, categoryId = it.categoryId, status = it.status, refundOfId = it.refundOfId,
+                )
+            })
+            return MonthView(
+                netPaise = summary.totals.netPaise,
+                categories = summary.categories.map { (id, totals) -> CategoryTotal(names[id], totals.netPaise) }
+                    .sortedByDescending { it.netPaise },
+                entries = records.filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
+                    .sortedWith(compareByDescending<LocalTransactionEntity> { it.reportDate }.thenByDescending { it.createdAt })
+                    .map {
+                        ExpenseEntry(
+                            it.id, it.amountPaise, it.merchantLabel, it.categoryId, names[it.categoryId],
+                            it.reportDate, it.localVersion,
+                        )
+                    },
+            )
+        }
+    }
+}

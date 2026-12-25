@@ -94,7 +94,10 @@ class LedgerMigrationDeviceTest {
                 assertEquals(listOf(listOf("0")), rows(sql, "SELECT COUNT(*) FROM budget_alerts"))
                 for (table in tables) assertEquals("Preserve $table", before[table], rows(sql, "SELECT * FROM $table ORDER BY 1"))
                 val afterTriggers = rows(sql, "SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name")
-                assertTrue(afterTriggers.containsAll(triggers))
+                // Deliberately replaced on open so typed entries can be corrected; every other old trigger stays.
+                assertTrue(afterTriggers.containsAll(triggers.filter { it[0] != "captured_amount_date_immutable" }))
+                assertTrue(afterTriggers.none { it[0] == "captured_amount_date_immutable" })
+                assertTrue(afterTriggers.any { it[0] == "detected_amount_date_immutable" })
                 assertTrue(rows(sql, "PRAGMA foreign_key_check").isEmpty())
                 assertEquals(7L, db.ledger().transaction(transaction)?.localVersion)
                 assertEquals(shared, db.ledger().transaction(transaction)?.sharedId)
