@@ -42,6 +42,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 10. Turn on the evening reminder, allow notifications and set a time a few minutes ahead. Close the app and turn the screen off. It appears within a few minutes and opens quick entry. Check it again the next evening and after a restart.
 11. In the repeating expenses section, add one due today. It appears at the top of the home screen, and the quick-entry box shows “1 due”. Add it: the expense and total appear and the card goes. Check Change and Skip the same way, then delete the repeating expense; the added expense stays.
 12. In the monthly limits section, set ₹100 for a category. Spending ₹80 gives one alert after about five seconds and ₹100 gives another; neither shows an amount or repeats. Reopen the limit and type: the old number is replaced. These alerts will not come again for that category this month, even if the expenses are deleted.
-13. Check large text, a screen reader and rotation while typing.
+13. In the backup section, make a backup and save it to Downloads and to a cloud folder. Add another expense, then restore: a wrong password is refused, the warning counts what will be deleted, and only the backed-up expenses remain. Use made-up expenses only.
+14. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.
