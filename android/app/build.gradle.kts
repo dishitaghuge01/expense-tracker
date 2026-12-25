@@ -11,8 +11,8 @@ android {
         applicationId = "dev.expensetracker.prototype"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.4.0-prototype"
+        versionCode = 8
+        versionName = "0.5.0-prototype"
     }
     buildTypes {
         release {

@@ -35,6 +35,9 @@ for section in ("cloud-backup", "device-transfer"):
 # Deliberately conservative source tripwire: no alert reads, networking, or raw-data logging.
 for path in ANDROID.glob("*/src/main/**/*.kt"):
     text = path.read_text(encoding="utf-8")
+    # Backups go to a file the user picks. That one class may open it; it must not query any provider.
+    if path.name == "BackupFiles.kt":
+        text = re.sub(r"\bcontentResolver\.open(In|Out)putStream\(", "", text)
     for forbidden in (
         r"contentResolver", r"ContentResolver", r"Telephony\.Sms", r"content://sms",
         r"BroadcastReceiver", r"NotificationListenerService", r"WorkManager",

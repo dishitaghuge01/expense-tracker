@@ -144,6 +144,7 @@ private fun HomeScreen(
     var problem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
     var showShortcuts by rememberSaveable { mutableStateOf(false) }
+    val backup = rememberBackupActions()
 
     LaunchedEffect(month) {
         try {
@@ -201,6 +202,7 @@ private fun HomeScreen(
                 if (showShortcuts) ShortcutHelp(offerTile)
                 RepeatingList(repeating)
                 LimitList(onLimitSet)
+                BackupSection(backup, today)
                 reminderRow()
                 HorizontalDivider()
             }
