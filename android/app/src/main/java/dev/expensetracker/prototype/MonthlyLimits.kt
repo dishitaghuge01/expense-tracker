@@ -26,7 +26,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.Inr
@@ -99,7 +101,11 @@ private fun LimitDialog(entry: CategoryLimit, onLimitSet: () -> Unit, close: () 
     val store = LocalContext.current.expenses
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    var amount by rememberSaveable { mutableStateOf(entry.limitPaise?.let(AmountInput::text).orEmpty()) }
+    // Opens with the old limit selected, so typing replaces it.
+    var amount by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val text = entry.limitPaise?.let(AmountInput::text).orEmpty()
+        mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
+    }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -123,7 +129,13 @@ private fun LimitDialog(entry: CategoryLimit, onLimitSet: () -> Unit, close: () 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { typed -> AmountInput.accept(typed)?.let { amount = it; problem = null } },
+                    onValueChange = { typed ->
+                        AmountInput.accept(typed.text)?.let {
+                            // Pasted symbols are dropped, which moves the end of the text.
+                            amount = if (it == typed.text) typed else TextFieldValue(it, TextRange(it.length))
+                            problem = null
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                     label = { Text("Limit for each month") }, prefix = { Text("₹") }, isError = problem != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -136,7 +148,7 @@ private fun LimitDialog(entry: CategoryLimit, onLimitSet: () -> Unit, close: () 
         },
         confirmButton = {
             TextButton(onClick = {
-                val paise = AmountInput.paise(amount)
+                val paise = AmountInput.paise(amount.text)
                 if (paise == null) problem = "Enter the limit first." else act {
                     store.setLimit(entry.categoryId, paise)
                     onLimitSet()
