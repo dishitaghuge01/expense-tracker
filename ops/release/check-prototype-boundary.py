@@ -34,7 +34,7 @@ for section in ("cloud-backup", "device-transfer"):
 
 # Deliberately conservative source tripwire: no alert reads, networking, or raw-data logging.
 for path in ANDROID.glob("*/src/main/**/*.kt"):
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     for forbidden in (
         r"contentResolver", r"ContentResolver", r"Telephony\.Sms", r"content://sms",
         r"BroadcastReceiver", r"NotificationListenerService", r"WorkManager",

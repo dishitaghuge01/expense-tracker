@@ -10,7 +10,7 @@ import sqlite3
 ROOT = Path(__file__).resolve().parents[2]
 path = ROOT / "android/core-data/schemas/dev.expensetracker.prototype.data.ledger.LocalLedgerDatabase/1.json"
 assert hashlib.sha256(path.read_bytes()).hexdigest() == "2eaa0da4656cf19c803f6f2dbc53c41a29cf41020615f5f0791a59cd2e6861b3", "Preserve the committed v1 export"
-schema = json.loads(path.read_text())["database"]
+schema = json.loads(path.read_text(encoding="utf-8"))["database"]
 assert schema["version"] == 1
 expected = {
     "account_alias": "id institutionCode instrumentType maskedSuffix userLabel state createdAt",
@@ -43,7 +43,7 @@ with sqlite3.connect(":memory:") as connection:
 v2_path = path.with_name("2.json")
 assert v2_path.is_file(), "Generate and review Room schema 2.json before integration validation"
 assert hashlib.sha256(v2_path.read_bytes()).hexdigest() == "067aabdd73eff08f8e945b50e8cd962922a987b3be3aaa6d42aecbdfad9c502f", "Preserve the committed v2 export"
-v2 = json.loads(v2_path.read_text())["database"]
+v2 = json.loads(v2_path.read_text(encoding="utf-8"))["database"]
 assert v2["version"] == 2
 v2_expected = expected | {
     "merchant_rule": "id merchantKey accountId categoryId updatedAt",
@@ -110,7 +110,7 @@ with sqlite3.connect(":memory:") as connection:
 v3_path = path.with_name("3.json")
 assert v3_path.is_file(), "Generate and review Room schema 3.json before integration validation"
 assert hashlib.sha256(v3_path.read_bytes()).hexdigest() == "283be8a415a901bc5c78ed0440c7f985946b2c23f73f4c654aa7416ee3a238eb", "Preserve the committed v3 export"
-v3 = json.loads(v3_path.read_text())["database"]
+v3 = json.loads(v3_path.read_text(encoding="utf-8"))["database"]
 assert v3["version"] == 3
 v3_expected = v2_expected | {
     "local_settings": "id liveSmsOptIn historyOptIn notificationsOptIn capturePaused selectedPacks sourceHealth localLockEnabled historyScan lastCheckAt",
@@ -153,7 +153,7 @@ with sqlite3.connect(":memory:") as connection:
         assert all(row[3] == 1 for row in info if row[5] > 0), f"Non-null primary key required: {table}"
 v4_path = path.with_name("4.json")
 assert v4_path.is_file(), "Generate and review Room schema 4.json before integration validation"
-v4 = json.loads(v4_path.read_text())["database"]
+v4 = json.loads(v4_path.read_text(encoding="utf-8"))["database"]
 assert v4["version"] == 4
 v4_entities = {entity["tableName"]: entity for entity in v4["entities"]}
 assert v4_entities.keys() == v3_expected.keys() | {"repeating_entry"}, "Unreviewed v4 table"
