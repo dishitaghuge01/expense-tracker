@@ -19,9 +19,12 @@ assert application is not None
 assert application.attrib[NS + "allowBackup"] == "false"
 assert application.attrib[NS + "usesCleartextTraffic"] == "false"
 services = {node.attrib[NS + "name"]: node.attrib.get(NS + "permission") for node in application.findall("service")}
-assert services == {".QuickAddTileService": "android.permission.BIND_QUICK_SETTINGS_TILE"}, "Unreviewed service"
+assert services == {
+    ".QuickAddTileService": "android.permission.BIND_QUICK_SETTINGS_TILE",
+    ".ReminderJob": "android.permission.BIND_JOB_SERVICE",
+}, "Unreviewed service"
 receivers = {node.attrib[NS + "name"]: node.attrib[NS + "exported"] for node in application.findall("receiver")}
-assert receivers == {".QuickAddWidget": "false", ".ReminderReceiver": "false"}, "Unreviewed receiver"
+assert receivers == {".QuickAddWidget": "false"}, "Unreviewed receiver"
 
 backup = ET.parse(ANDROID / "app/src/main/res/xml/data_extraction_rules.xml").getroot()
 required_domains = {"root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref"}
@@ -34,11 +37,9 @@ for path in ANDROID.glob("*/src/main/**/*.kt"):
     text = path.read_text()
     for forbidden in (
         r"contentResolver", r"ContentResolver", r"Telephony\.Sms", r"content://sms",
-        r"NotificationListenerService", r"WorkManager",
+        r"BroadcastReceiver", r"NotificationListenerService", r"WorkManager",
         r"android\.util\.Log", r"\bprintln\s*\(", r"java\.net", r"okhttp",
         r"\.fallbackToDestructiveMigration", r"\.allowMainThreadQueries",
     ):
         assert not re.search(forbidden, text), f"Forbidden prototype capability in {path}: {forbidden}"
-    # Only our own alarm and restart events; an SMS receiver must not slip back in.
-    assert path.name == "EveningReminder.kt" or "BroadcastReceiver" not in text, f"Unreviewed receiver in {path}"
 print("Prototype static boundary checks passed (device validation still required).")
