@@ -11,7 +11,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 
 - `QuickAddActivity`: a see-through activity with its own launcher icon, so phone gesture settings can open it. `QuickAddTileService` and `QuickAddWidget` open the same activity. No accessibility service, overlay permission, foreground service or sensor listener.
 - `ExpenseStore` (`core-data`) is the screens’ only way to saved expenses. It opens the encrypted database, adds the base categories once and exposes add, edit, delete and month totals.
-- Typed entries are `local_transaction` rows with `reasonCode=MANUAL_ENTRY`, status `confirmed`, no observation row and no event time. No table or column changed, so the Room schema stays at version 3.
+- Typed entries are `local_transaction` rows with `reasonCode=MANUAL_ENTRY`, status `confirmed`, no observation row and no event time. No table or column changed, so quick entry left the Room schema at version 3. Repeating entries added version 4.
 - Trigger `detected_amount_date_immutable` replaces `captured_amount_date_immutable`. Amount and date stay fixed for detected and shared records; an unshared typed entry can be corrected.
 - Until sign-in exists the ledger belongs to a fixed local owner. **Google sign-in must adopt that ledger, not open an empty one.**
 

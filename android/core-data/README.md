@@ -1,6 +1,6 @@
 # Encrypted storage foundation
 
-Implements the storage boundary in build plan §4 using Room 2.8.3, SQLCipher for Android 4.20.0 and Android Keystore. The app opens it through `ExpenseStore` for typed expenses; nothing captures alerts. The eleven-table development ledger/rules/preferences slice is implemented; this is not the completed v1 product storage work package.
+Implements the storage boundary in build plan §4 using Room 2.8.3, SQLCipher for Android 4.20.0 and Android Keystore. The app opens it through `ExpenseStore` for typed expenses; nothing captures alerts. The twelve-table development ledger/rules/preferences slice is implemented; this is not the completed v1 product storage work package.
 
 ## Implemented
 

@@ -40,6 +40,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 8. Edit an entry's amount, category and date, then delete it. The month total follows each change.
 9. Force-stop the app, reopen it and confirm entries are still there. Time how long the first open takes.
 10. Turn on the evening reminder, allow notifications and set a time a few minutes ahead. Close the app and turn the screen off. It appears within a few minutes and opens quick entry. Check it again the next evening and after a restart.
-11. Check large text, a screen reader and rotation while typing.
+11. In the repeating expenses section, add one due today. It appears at the top of the home screen, and the quick-entry box shows “1 due”. Add it: the expense and total appear and the card goes. Check Change and Skip the same way, then delete the repeating expense; the added expense stays.
+12. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.
