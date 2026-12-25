@@ -10,14 +10,15 @@ ROOT = Path(__file__).resolve().parents[2]
 ANDROID = ROOT / "android"
 NS = "{http://schemas.android.com/apk/res/android}"
 manifest = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml").getroot()
-permissions = {node.attrib[NS + "name"] for node in manifest.findall("uses-permission")}
-assert permissions == {"android.permission.READ_SMS", "android.permission.RECEIVE_SMS"}
+assert not manifest.findall("uses-permission"), "Quick entry needs no permissions; SMS access is out of v1"
 application = manifest.find("application")
 assert application is not None
 assert application.attrib[NS + "allowBackup"] == "false"
 assert application.attrib[NS + "usesCleartextTraffic"] == "false"
-assert not application.findall("receiver"), "Permission probe must not receive SMS"
-assert not application.findall("service"), "Permission probe must not process notifications"
+services = {node.attrib[NS + "name"]: node.attrib.get(NS + "permission") for node in application.findall("service")}
+assert services == {".QuickAddTileService": "android.permission.BIND_QUICK_SETTINGS_TILE"}, "Unreviewed service"
+receivers = {node.attrib[NS + "name"]: node.attrib[NS + "exported"] for node in application.findall("receiver")}
+assert receivers == {".QuickAddWidget": "false"}, "Unreviewed receiver"
 
 backup = ET.parse(ANDROID / "app/src/main/res/xml/data_extraction_rules.xml").getroot()
 required_domains = {"root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref"}

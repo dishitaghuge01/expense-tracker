@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_add_button"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:drawableTop="@drawable/ic_add"
+    android:gravity="center"
+    android:padding="8dp"
+    android:text="@string/quick_add"
+    android:textColor="#FFFFFF"
+    android:textSize="14sp" />
