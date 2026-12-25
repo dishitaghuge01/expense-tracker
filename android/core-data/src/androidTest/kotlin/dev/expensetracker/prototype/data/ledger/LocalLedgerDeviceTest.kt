@@ -196,4 +196,43 @@ class LocalLedgerDeviceTest {
         dao.seedCategories(listOf(seed.copy(id = id())))
         assertTrue(dao.observeActiveCategories().first().isEmpty())
     }
+
+    @Test fun repeatingMonthIsConfirmedOrSkippedOnceAndPastExpensesSurviveItsDeletion() = withDatabase { _, db ->
+        val dao = db.ledger()
+        val category = PersonalCategoryEntity(id(), null, "Housing")
+        dao.insertCategory(category)
+        val november = YearMonth.of(2026, 11)
+        val rent = RepeatingEntryEntity(
+            id = id(), amountPaise = 1_200_000, label = "Synthetic rent", categoryId = category.id, dayOfMonth = 31,
+            nextMonth = november, createdAt = now, updatedAt = now,
+        )
+        dao.insertRepeating(rent)
+        assertEquals(LocalDate.of(2026, 11, 30), dao.observeRepeating().first().single().nextDue)
+
+        fun payment() = ManualEntry.create(1_250_000, category.id, "Synthetic rent", LocalDate.of(2026, 11, 30), now)
+        val paid = payment()
+        assertTrue(dao.confirmRepeating(rent.id, november, paid))
+        assertFalse(dao.confirmRepeating(rent.id, november, payment()))
+        assertFalse(dao.skipRepeating(rent.id, november, now))
+        assertEquals(1, dao.observeTransactions(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)).first().size)
+        assertTrue(dao.skipRepeating(rent.id, november.plusMonths(1), now))
+        assertEquals(YearMonth.of(2027, 1), dao.observeRepeating().first().single().nextMonth)
+
+        // A failed insert must not use up the month.
+        val january = YearMonth.of(2027, 1)
+        assertThrows(RuntimeException::class.java) { runBlocking { dao.confirmRepeating(rent.id, january, paid) } }
+        assertEquals(january, dao.observeRepeating().first().single().nextMonth)
+        val sql = db.openHelper.writableDatabase
+        assertThrows(RuntimeException::class.java) { sql.execSQL("UPDATE repeating_entry SET nextMonth='2026-11'") }
+        assertThrows(RuntimeException::class.java) { sql.execSQL("UPDATE repeating_entry SET amountPaise=0") }
+
+        assertEquals(1, dao.editRepeating(rent.id, 1_300_000, null, category.id, 5, 1, now))
+        assertEquals(0, dao.editRepeating(rent.id, 1, null, category.id, 5, 1, now))
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { dao.editRepeating(rent.id, 1_300_000, null, category.id, 32, 2, now) }
+        }
+        assertEquals(0, dao.deleteRepeating(rent.id, 1))
+        assertEquals(1, dao.deleteRepeating(rent.id, 2))
+        assertEquals(1_250_000L, dao.transaction(paid.id)?.amountPaise)
+    }
 }

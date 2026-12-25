@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import dev.expensetracker.model.Inr
+import dev.expensetracker.model.MonthlyDue
 import dev.expensetracker.model.TransactionStatus
 import java.time.Instant
 import java.time.LocalDate
@@ -108,6 +109,47 @@ abstract class LocalLedgerDao {
     @Query("""DELETE FROM local_transaction WHERE id = :id AND localVersion = :expectedVersion
         AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
     abstract suspend fun deleteManual(id: UUID, expectedVersion: Long): Int
+
+    @Query("SELECT * FROM repeating_entry")
+    abstract fun observeRepeating(): Flow<List<RepeatingEntryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertRepeating(entry: RepeatingEntryEntity)
+
+    @Query("""UPDATE repeating_entry SET amountPaise = :amountPaise, label = :label, categoryId = :categoryId,
+        dayOfMonth = :day, localVersion = localVersion + 1, updatedAt = :at
+        WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807""")
+    protected abstract suspend fun editRepeatingRow(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
+    ): Int
+
+    suspend fun editRepeating(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
+    ): Int {
+        Inr.requireAmount(amountPaise)
+        label?.let { requireLabel(it, 80) }
+        MonthlyDue.requireDay(day)
+        return editRepeatingRow(id, amountPaise, label, categoryId, day, expectedVersion, at)
+    }
+
+    /** Expenses already confirmed from it stay in the ledger. */
+    @Query("DELETE FROM repeating_entry WHERE id = :id AND localVersion = :expectedVersion")
+    abstract suspend fun deleteRepeating(id: UUID, expectedVersion: Long): Int
+
+    @Query("UPDATE repeating_entry SET nextMonth = :next, updatedAt = :at WHERE id = :id AND nextMonth = :month")
+    protected abstract suspend fun advanceRepeating(id: UUID, month: YearMonth, next: YearMonth, at: Instant): Int
+
+    /** False when that month was already confirmed or skipped, for example by a second tap. */
+    suspend fun skipRepeating(id: UUID, month: YearMonth, at: Instant): Boolean =
+        advanceRepeating(id, month, month.plusMonths(1), at) == 1
+
+    /** The expense and the month move together, so a month can never be added twice. */
+    @Transaction
+    open suspend fun confirmRepeating(id: UUID, month: YearMonth, record: LocalTransactionEntity): Boolean {
+        if (!skipRepeating(id, month, record.createdAt)) return false
+        recordManual(record)
+        return true
+    }
 
     /** For a normalized detected event or approved statement row. Typed entries use [recordManual]. */
     @Transaction

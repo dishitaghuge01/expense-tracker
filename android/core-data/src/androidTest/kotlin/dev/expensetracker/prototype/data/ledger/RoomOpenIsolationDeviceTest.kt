@@ -156,7 +156,7 @@ class RoomOpenIsolationDeviceTest {
                 try {
                     // Force the same lazy opening boundary as EncryptedRoomFactory, but retain safe diagnostics.
                     val db = room.openHelper.writableDatabase
-                    assertEquals(3, db.version)
+                    assertEquals(4, db.version)
                     assertForeignKeys(db)
                     if (pass == 0) insertCategory(db)
                     assertCategory(db)
@@ -190,7 +190,7 @@ class RoomOpenIsolationDeviceTest {
                         // The returned handle must already be open, not an apparently healthy lazy DB.
                         assertTrue(it.database.isOpen)
                         val db = it.database.openHelper.writableDatabase
-                        assertEquals(3, db.version)
+                        assertEquals(4, db.version)
                         assertForeignKeys(db)
                         if (pass == 0) insertCategory(db)
                         assertCategory(db)

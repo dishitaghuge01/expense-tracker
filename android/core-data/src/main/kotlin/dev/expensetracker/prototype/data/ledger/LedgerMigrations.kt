@@ -3,8 +3,20 @@ package dev.expensetracker.prototype.data.ledger
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/** Additive development migration: all v1 rows, labels, metadata and triggers remain untouched. */
+/** Additive migrations: every existing row, label, metadata value and trigger remains untouched. */
 object LedgerMigrations {
+    /** Triggers for the new table are installed by [LedgerConstraints] on every open. */
+    val FROM_3_TO_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS repeating_entry (
+                id TEXT NOT NULL PRIMARY KEY, amountPaise INTEGER NOT NULL, label TEXT, categoryId TEXT NOT NULL,
+                dayOfMonth INTEGER NOT NULL, nextMonth TEXT NOT NULL, localVersion INTEGER NOT NULL,
+                createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                FOREIGN KEY(categoryId) REFERENCES personal_category(id) ON UPDATE NO ACTION ON DELETE NO ACTION)""")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_repeating_entry_categoryId ON repeating_entry(categoryId)")
+        }
+    }
+
     val FROM_2_TO_3: Migration = object : Migration(2, 3) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("""CREATE TABLE IF NOT EXISTS local_settings (

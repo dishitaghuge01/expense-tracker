@@ -5,6 +5,7 @@ import dev.expensetracker.model.Accounting
 import dev.expensetracker.model.AccountingRecord
 import dev.expensetracker.model.LedgerKey
 import dev.expensetracker.model.LedgerKind
+import dev.expensetracker.model.MonthlyDue
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.model.TransactionStatus
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
@@ -26,6 +27,10 @@ data class CategoryChoice(val id: UUID, val name: String)
 data class ExpenseEntry(
     val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID?, val categoryName: String?,
     val date: LocalDate, val version: Long,
+)
+data class RepeatingExpense(
+    val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID, val categoryName: String?,
+    val dayOfMonth: Int, val nextDue: LocalDate, val version: Long,
 )
 data class CategoryTotal(val name: String?, val netPaise: Long)
 data class MonthView(val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>)
@@ -93,6 +98,58 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
                 dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeActiveCategories(),
             ) { records, categories -> monthView(month, records, categories.associate { it.id to it.name }) },
         )
+    }
+
+    /** Soonest first. An entry is waiting for the user once [RepeatingExpense.nextDue] has arrived. */
+    fun observeRepeating(): Flow<List<RepeatingExpense>> = flow {
+        val dao = ledger()
+        emitAll(
+            combine(dao.observeRepeating(), dao.observeActiveCategories()) { entries, categories ->
+                val names = categories.associate { it.id to it.name }
+                entries.map {
+                    RepeatingExpense(
+                        it.id, it.amountPaise, it.label, it.categoryId, names[it.categoryId], it.dayOfMonth, it.nextDue,
+                        it.localVersion,
+                    )
+                }.sortedWith(compareBy({ it.nextDue }, { it.note ?: it.categoryName }))
+            },
+        )
+    }
+
+    suspend fun addRepeating(amountPaise: Long, categoryId: UUID, note: String, dayOfMonth: Int) {
+        val now = clock.instant()
+        MonthlyDue.requireDay(dayOfMonth)
+        ledger().insertRepeating(
+            RepeatingEntryEntity(
+                id = UUID.randomUUID(), amountPaise = amountPaise, label = ManualEntry.cleanLabel(note),
+                categoryId = categoryId, dayOfMonth = dayOfMonth, nextMonth = MonthlyDue.firstMonth(today(), dayOfMonth),
+                createdAt = now, updatedAt = now,
+            ),
+        )
+    }
+
+    /** False when it changed or disappeared since it was shown. */
+    suspend fun editRepeating(
+        entry: RepeatingExpense, amountPaise: Long, categoryId: UUID, note: String, dayOfMonth: Int,
+    ): Boolean = ledger().editRepeating(
+        entry.id, amountPaise, ManualEntry.cleanLabel(note), categoryId, dayOfMonth, entry.version, clock.instant(),
+    ) == 1
+
+    suspend fun deleteRepeating(entry: RepeatingExpense): Boolean = ledger().deleteRepeating(entry.id, entry.version) == 1
+
+    /** Adds this month's expense. The amount, category, note and date may differ from the usual ones. */
+    suspend fun confirmRepeating(
+        entry: RepeatingExpense, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate,
+    ): Boolean {
+        requireNotFuture(entry.nextDue)
+        requireNotFuture(date)
+        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
+        return ledger().confirmRepeating(entry.id, YearMonth.from(entry.nextDue), record)
+    }
+
+    suspend fun skipRepeating(entry: RepeatingExpense): Boolean {
+        requireNotFuture(entry.nextDue)
+        return ledger().skipRepeating(entry.id, YearMonth.from(entry.nextDue), clock.instant())
     }
 
     private fun requireNotFuture(date: LocalDate) = require(!date.isAfter(today())) { "FUTURE_DATE" }
