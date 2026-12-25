@@ -1,139 +1,206 @@
 package dev.expensetracker.prototype
 
-import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
-import dev.expensetracker.model.ProbePermissionState
-import dev.expensetracker.model.SyntheticDemo
-import dev.expensetracker.model.probePermissionState
-import java.text.NumberFormat
+import dev.expensetracker.model.Inr
+import dev.expensetracker.prototype.data.ledger.ExpenseEntry
+import dev.expensetracker.prototype.data.ledger.MonthView
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
+
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
 class MainActivity : ComponentActivity() {
-    private val permissions = listOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
-    private var permissionStates by mutableStateOf<List<ProbePermissionState>>(emptyList())
-    private var completedRequests = emptySet<String>()
-    // Store only whether the user ran the consented probe, never permission results or alerts.
-    private val probeHistory by lazy { getSharedPreferences("permission_probe", MODE_PRIVATE) }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        setContent { MaterialTheme { PrototypeScreen() } }
+        setContent { MaterialTheme { HomeScreen(::openQuickAdd, ::offerTile) } }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Refresh grant state only; never query the SMS content provider.
-        if (probeHistory.getBoolean("started", false)) refreshPermissionStates()
-    }
+    private fun openQuickAdd() = startActivity(Intent(this, QuickAddActivity::class.java))
 
-    private fun refreshPermissionStates() {
-        permissionStates = permissions.map { permission ->
-            probePermissionState(
-                granted = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED,
-                requestCompleted = permission in completedRequests,
-                rationaleAvailable = shouldShowRequestPermissionRationale(permission),
-            )
+    private fun offerTile() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, QuickAddTileService::class.java), getString(R.string.quick_add),
+            Icon.createWithResource(this, R.drawable.ic_add), mainExecutor,
+        ) { }
+    }
+}
+
+@Composable
+private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit) {
+    val store = LocalContext.current.expenses
+    val today = store.today()
+    var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
+    val month = YearMonth.parse(shownMonth)
+    var view by remember(month) { mutableStateOf<MonthView?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
+    var showShortcuts by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(month) {
+        try {
+            store.observeMonth(month).collect { view = it }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            problem = problemMessage(failure)
         }
     }
 
-    @Composable
-    private fun PrototypeScreen() {
-        var showDemo by rememberSaveable { mutableStateOf(false) }
-        var consent by rememberSaveable { mutableStateOf(false) }
-        val permissionLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            Button(onClick = openQuickAdd, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+                Text("Add expense")
+            }
+        },
+    ) { insets ->
+        LazyColumn(
+            Modifier.padding(insets).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            completedRequests = permissions.toSet()
-            refreshPermissionStates()
-        }
-
-        Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
-            Column(
-                modifier = Modifier.padding(insets).padding(20.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("Family Expense Tracker", style = MaterialTheme.typography.headlineMedium)
-                Text("Prototype — not production · 0.0.3")
-                Text("Locked. No sign-in, licence, capture or sharing is implemented. No messages are read, stored or uploaded.")
-                Button(onClick = { showDemo = !showDemo }) { Text(if (showDemo) "Hide synthetic demo" else "Show synthetic demo") }
-                if (showDemo) {
-                    Text("Fictional example — not your payments", style = MaterialTheme.typography.titleMedium)
-                    Text("Groceries: ${inr(SyntheticDemo.expensesPaise[0])}")
-                    Text("Transport: ${inr(SyntheticDemo.expensesPaise[1])}")
-                    Text("Gross: ${inr(SyntheticDemo.grossPaise)}")
-                    Text("Linked refund: ${inr(SyntheticDemo.refundPaise)}")
-                    Text("Net: ${inr(SyntheticDemo.netPaise)}")
-                    Text("Demo data is static. It does not establish bank or device compatibility.")
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { shownMonth = month.minusMonths(1).toString() }) { Text("Earlier") }
+                    TextButton(
+                        enabled = month < YearMonth.from(today),
+                        onClick = { shownMonth = month.plusMonths(1).toString() },
+                    ) { Text("Later") }
                 }
-                Text("Optional SMS permission check", style = MaterialTheme.typography.titleLarge)
-                Text("Android may grant, deny or restrict SMS permissions depending on the installer and device. This checks grants only, never message contents. A grant does not enable capture or prove live-alert support.")
-                Checkbox(
-                    checked = consent,
-                    onCheckedChange = { consent = it },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Consent to requesting and checking SMS permissions only; no alert reading or capture"
-                    },
+                Text(monthFormat.format(month), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    view?.let { Inr.formatPaise(it.netPaise) } ?: problem ?: "Opening your expenses…",
+                    style = MaterialTheme.typography.headlineLarge,
                 )
-                Text("I consent to requesting and checking SMS permissions only. No alert reading or capture.")
-                Button(
-                    enabled = consent,
-                    onClick = {
-                        // Persist before leaving for system UI: revoking SMS may kill this process.
-                        probeHistory.edit { putBoolean("started", true) }
-                        refreshPermissionStates()
-                        permissionLauncher.launch(permissions.toTypedArray())
-                    },
-                ) { Text("Run permission-only check") }
-                permissions.forEachIndexed { index, permission ->
-                    Text("${permission.substringAfterLast('.')}: ${permissionStates.getOrNull(index)?.label ?: ProbePermissionState.NOT_CHECKED.label}")
+                Text("Only what you have added. Private to this phone.", style = MaterialTheme.typography.bodySmall)
+            }
+            items(view?.categories.orEmpty()) { AmountRow(it.name ?: "Uncategorised", null, it.netPaise) }
+            item {
+                TextButton(onClick = { showShortcuts = !showShortcuts }) {
+                    Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
                 }
-                if (permissionStates.isNotEmpty()) {
-                    OutlinedButton(onClick = { refreshPermissionStates() }) { Text("Refresh permission status") }
-                    OutlinedButton(onClick = {
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-                    }) { Text("Open Android app settings") }
-                }
-                Text("There is no capture switch in this APK. Unchecking consent stops further requests; revoke existing grants in Android settings. Synthetic demo and permission check are independent.")
-                Text("Test build only. Google Play is the chosen launch channel; this USB install does not qualify its launch gates.")
+                if (showShortcuts) ShortcutHelp(offerTile)
+                HorizontalDivider()
+            }
+            val entries = view?.entries.orEmpty()
+            if (view != null && entries.isEmpty()) item { Text("Nothing added for this month yet.") }
+            items(entries, key = { it.id.toString() }) { entry ->
+                AmountRow(
+                    entry.note ?: entry.categoryName ?: "Uncategorised",
+                    listOfNotNull(entry.categoryName.takeIf { entry.note != null }, dayLabel(entry.date, today))
+                        .joinToString(" · "),
+                    entry.amountPaise, Modifier.clickable(onClickLabel = "Edit") { editing = entry },
+                )
             }
         }
     }
+    editing?.let { EditDialog(it, close = { editing = null }) }
+}
 
-    private fun inr(paise: Long): String = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply {
-        currency = java.util.Currency.getInstance("INR")
-    }.format(java.math.BigDecimal.valueOf(paise, 2))
+@Composable
+private fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        Text(Inr.formatPaise(paise))
+    }
+}
+
+@Composable
+private fun ShortcutHelp(offerTile: () -> Unit) {
+    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Quick Settings: swipe down from the top and tap “Add expense”.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OutlinedButton(onClick = offerTile) { Text("Add the Quick Settings button") }
+        } else {
+            Text("To add it, swipe down twice, edit the buttons and drag “Add expense” in.")
+        }
+        Text("Home screen: long-press an empty space, choose Widgets and add “Add expense”.")
+        Text(
+            "Phone gesture: some phones can open an app with a back tap, a button press or a letter drawn on the " +
+                "screen. Search your phone’s settings for “gesture” or “shortcut” and pick “Add expense”.",
+        )
+    }
+}
+
+@Composable
+private fun EditDialog(entry: ExpenseEntry, close: () -> Unit) {
+    val store = LocalContext.current.expenses
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    val stale = "This expense changed in the meantime. Close and open it again."
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Edit expense") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                ExpenseForm(entry) { paise, category, note, date: LocalDate ->
+                    if (store.edit(entry, paise, category.id, note, date)) close() else problem = stale
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+        dismissButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    try {
+                        if (store.delete(entry.id, entry.version)) close() else problem = stale
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        problem = problemMessage(failure)
+                    }
+                }
+            }) { Text("Delete") }
+        },
+    )
 }

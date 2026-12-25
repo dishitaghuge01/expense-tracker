@@ -5,6 +5,7 @@ Implements the channel-independent rules in build plan §§2/6 and PRD accountin
 ## Implemented
 
 - `Inr`: positive integer-paise bounds (1–100,000,000,000), exact normalized statement amount parsing, known-template amount-digit parsing with valid grouping, Indian display grouping and checked signed summary accumulation. No floating point or rounding. The alert helper does not inspect free-text SMS, select the payment amount or identify a supported bank template.
+- `AmountInput`: what the quick-entry amount box accepts, exact conversion to paise, and the text shown when an entry is reopened.
 - `ReportingDates`: strict ISO dates/months, UTC RFC 3339 instants, Asia/Kolkata reporting dates, inclusive statement coverage with future-date rejection and Monday-start weeks. Date-only rows remain dates; no event instant is invented.
 - `BudgetThresholds`: integer-paise 80%/100% NET-spend boundaries with ceiling arithmetic, signed/extreme-spend safety and suppression of previously emitted thresholds. It does not post notifications or carry balances between months.
 - `CaptureAccess`: separate live/history/notification opt-ins, explicit permission/source states and fail-closed activation/lease/pause gates. Live inbox recovery additionally requires READ_SMS. This consumes an already-verified lease status; it is not a signed-token verifier or capture implementation.
@@ -15,8 +16,8 @@ Implements the channel-independent rules in build plan §§2/6 and PRD accountin
 
 ## Tests and limits
 
-46 JUnit tests currently cover these rules plus the original permission-state/synthetic-demo checks. Run `:core-model:test` from `android/` using the documented Java 17 toolchain.
+JUnit tests cover these rules. The permission-state and demo tests left with the code they covered. Run `:core-model:test` from `android/` using the documented Java 17 toolchain.
 
 Error messages contain bounded reason codes, not financial input. Summaries use checked signed 64-bit arithmetic. Invalid refund issues are returned without editing records, auto-sharing or silently approving corrections.
 
-Room/SQLCipher, capture/parsers, linking/reversal actions, CSV streaming, budget alerts, sync, screens and production billing are not implemented here. The existing Compose prototype is still permission-only; these functions are not connected to a live ledger. The owner reported that the 0.0.2 Redmi revocation/reopen retest now reports the expected non-granted state.
+Room/SQLCipher, capture/parsers, linking/reversal actions, CSV streaming, budget alerts, sync, screens and production billing are not implemented here. The app uses `Accounting`, `Inr`, `ReportingDates` and `AmountInput`; `CaptureAccess` is unused in v1.
