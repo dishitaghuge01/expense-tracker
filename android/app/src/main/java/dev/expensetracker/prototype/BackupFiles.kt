@@ -2,15 +2,34 @@ package dev.expensetracker.prototype
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import androidx.core.content.edit
-import dev.expensetracker.prototype.data.BackupException
-import dev.expensetracker.prototype.data.BackupFailure
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+/** Writes to the file the user picked, then reads it back. Anything but an exact copy counts as not saved. */
+@WorkerThread
+fun saveChecked(context: Context, to: Uri, contents: () -> InputStream) {
+    context.contentResolver.openOutputStream(to, "wt").let { it ?: throw IOException("NOT_WRITABLE") }
+        .use { output -> contents().use { it.copyTo(output) } }
+    val same = context.contentResolver.openInputStream(to).let { it ?: throw IOException("NOT_READABLE") }
+        .buffered().use { saved ->
+            contents().buffered().use { made ->
+                var matches: Boolean
+                do {
+                    val byte = made.read()
+                    matches = saved.read() == byte
+                } while (matches && byte >= 0)
+                matches
+            }
+        }
+    if (!same) throw IOException("SAVED_COPY_DIFFERS")
+}
 
 /**
  * Moves backups between this app and a file the user picks. Android grants access to that one file only, so no
@@ -38,20 +57,7 @@ class BackupFiles(private val context: Context) {
 
     /** Counts as saved only after the whole file has been read back and matches. */
     suspend fun save(to: Uri) = withContext(Dispatchers.IO + NonCancellable) {
-        context.contentResolver.openOutputStream(to, "wt").let { it ?: throw IOException("NOT_WRITABLE") }
-            .use { output -> outgoing.inputStream().use { it.copyTo(output) } }
-        val same = context.contentResolver.openInputStream(to).let { it ?: throw IOException("NOT_READABLE") }
-            .buffered().use { saved ->
-                outgoing.inputStream().buffered().use { made ->
-                    var matches = true
-                    do {
-                        val byte = made.read()
-                        matches = saved.read() == byte
-                    } while (matches && byte >= 0)
-                    matches
-                }
-            }
-        if (!same) throw BackupException(BackupFailure.DAMAGED)
+        saveChecked(context, to) { outgoing.inputStream() }
         settings.edit { putLong(LAST, Instant.now().epochSecond) }
     }
 

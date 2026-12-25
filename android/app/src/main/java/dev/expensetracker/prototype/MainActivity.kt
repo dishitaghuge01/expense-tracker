@@ -62,7 +62,7 @@ import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
-private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+internal val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
 private data class ReminderState(val enabled: Boolean, val time: LocalTime, val blocked: Boolean)
 
@@ -145,6 +145,7 @@ private fun HomeScreen(
     var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
     var showShortcuts by rememberSaveable { mutableStateOf(false) }
     val backup = rememberBackupActions()
+    val export = rememberExport(month)
 
     LaunchedEffect(month) {
         try {
@@ -203,6 +204,7 @@ private fun HomeScreen(
                 RepeatingList(repeating)
                 LimitList(onLimitSet)
                 BackupSection(backup, today)
+                TextButton(onClick = export) { Text("Export to a spreadsheet") }
                 reminderRow()
                 HorizontalDivider()
             }
