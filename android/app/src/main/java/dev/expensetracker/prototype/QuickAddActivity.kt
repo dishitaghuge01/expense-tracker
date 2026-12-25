@@ -1,5 +1,6 @@
 package dev.expensetracker.prototype
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,9 +65,17 @@ class QuickAddActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
-                key(attempt) { QuickAddSheet(saved, onSaved = { saved = it }, close = ::finishAndRemoveTask) }
+                key(attempt) { QuickAddSheet(saved, onSaved = { saved = it }, openHome = ::openHome, close = ::finishAndRemoveTask) }
             }
         }
+    }
+
+    private fun openHome() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        finishAndRemoveTask()
     }
 
     /** A half-typed amount survives switching apps, but a finished entry or yesterday's form does not. */
@@ -81,7 +91,7 @@ class QuickAddActivity : ComponentActivity() {
 private data class Saved(val id: UUID, val summary: String)
 
 @Composable
-private fun QuickAddSheet(saved: Saved?, onSaved: (Saved) -> Unit, close: () -> Unit) {
+private fun QuickAddSheet(saved: Saved?, onSaved: (Saved) -> Unit, openHome: () -> Unit, close: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(
@@ -99,9 +109,14 @@ private fun QuickAddSheet(saved: Saved?, onSaved: (Saved) -> Unit, close: () -> 
             ) {
                 when (saved) {
                     null -> {
-                        Text("Add expense", style = MaterialTheme.typography.titleLarge)
                         val store = LocalContext.current.expenses
-                        ExpenseForm(existing = null) { paise, category, note, date ->
+                        var day by rememberSaveable { mutableStateOf(store.today().toString()) }
+                        val date = LocalDate.parse(day)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Add expense", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            DueLink(openHome)
+                        }
+                        ExpenseForm(dateField = { DateChooser(date) { day = it.toString() } }) { paise, category, note ->
                             val id = store.add(paise, category.id, note, date)
                             onSaved(Saved(id, "Saved ${Inr.formatPaise(paise)} · ${category.name}"))
                         }

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.Inr
 import dev.expensetracker.prototype.data.ledger.ExpenseEntry
 import dev.expensetracker.prototype.data.ledger.MonthView
+import dev.expensetracker.prototype.data.ledger.RepeatingExpense
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -132,6 +133,7 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminder
     var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     val month = YearMonth.parse(shownMonth)
     var view by remember(month) { mutableStateOf<MonthView?>(null) }
+    var repeating by remember { mutableStateOf<List<RepeatingExpense>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
     var showShortcuts by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +141,16 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminder
     LaunchedEffect(month) {
         try {
             store.observeMonth(month).collect { view = it }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            problem = problemMessage(failure)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            store.observeRepeating().collect { repeating = it }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
@@ -173,12 +185,14 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminder
                 )
                 Text("Only what you have added. Private to this phone.", style = MaterialTheme.typography.bodySmall)
             }
+            items(repeating.filter { it.isDue(today) }, key = { "due-${it.id}" }) { DueCard(it) }
             items(view?.categories.orEmpty()) { AmountRow(it.name ?: "Uncategorised", null, it.netPaise) }
             item {
                 TextButton(onClick = { showShortcuts = !showShortcuts }) {
                     Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
                 }
                 if (showShortcuts) ShortcutHelp(offerTile)
+                RepeatingList(repeating)
                 reminderRow()
                 HorizontalDivider()
             }
@@ -198,7 +212,7 @@ private fun HomeScreen(openQuickAdd: () -> Unit, offerTile: () -> Unit, reminder
 }
 
 @Composable
-private fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) {
+internal fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title)
@@ -271,7 +285,12 @@ private fun EditDialog(entry: ExpenseEntry, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                ExpenseForm(entry) { paise, category, note, date: LocalDate ->
+                var day by rememberSaveable { mutableStateOf(entry.date.toString()) }
+                val date = LocalDate.parse(day)
+                ExpenseForm(
+                    FormStart(entry.amountPaise, entry.note, entry.categoryId),
+                    dateField = { DateChooser(date) { day = it.toString() } },
+                ) { paise, category, note ->
                     if (store.edit(entry, paise, category.id, note, date)) close() else problem = stale
                 }
             }

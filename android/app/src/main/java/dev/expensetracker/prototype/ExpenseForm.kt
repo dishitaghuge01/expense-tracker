@@ -34,10 +34,10 @@ import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.EncryptedStorageException
 import dev.expensetracker.prototype.data.ledger.CategoryChoice
-import dev.expensetracker.prototype.data.ledger.ExpenseEntry
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
@@ -54,30 +54,35 @@ fun problemMessage(failure: Exception): String = when {
     failure is EncryptedStorageException -> "Your saved expenses could not be opened (${failure.reason.name})."
     failure.message == "SENSITIVE_LABEL" -> "Leave account numbers, phone numbers and UPI IDs out of the note."
     failure.message == "INVALID_LABEL" -> "Keep the note to one line of up to 80 characters."
+    failure.message == "INVALID_DAY" -> "Enter a day from 1 to 31."
     failure.message == "FUTURE_DATE" -> "Pick today or an earlier date."
     else -> "That didn't save. Please try again."
 }
 
-/** Amount first, category last: tapping a category is the save button. */
+data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?)
+
+/**
+ * Amount first, category last: tapping a category is the save button.
+ * The caller adds its own [dateField], so one form serves single and repeating expenses.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, String, LocalDate) -> Unit) {
-    val context = LocalContext.current
-    val store = context.expenses
+fun ExpenseForm(
+    start: FormStart? = null, dateField: @Composable () -> Unit = {},
+    save: suspend (paise: Long, category: CategoryChoice, note: String) -> Unit,
+) {
+    val store = LocalContext.current.expenses
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    val today = remember { store.today() }
-    var amount by rememberSaveable { mutableStateOf(existing?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
-    var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
-    var day by rememberSaveable { mutableStateOf((existing?.date ?: today).toString()) }
+    var amount by rememberSaveable { mutableStateOf(start?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
     var categories by remember { mutableStateOf<List<CategoryChoice>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val date = LocalDate.parse(day)
 
     LaunchedEffect(Unit) {
         // When editing, the keyboard would cover the date and Delete buttons.
-        if (existing == null) focus.requestFocus()
+        if (start == null) focus.requestFocus()
         try {
             categories = store.categories()
         } catch (failure: CancellationException) {
@@ -99,7 +104,7 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
         problem = null
         scope.launch {
             try {
-                save(paise, category, note, date)
+                save(paise, category, note)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -131,7 +136,7 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             categories.forEach { category ->
                 FilterChip(
-                    selected = category.id == existing?.categoryId, enabled = !saving,
+                    selected = category.id == start?.categoryId, enabled = !saving,
                     onClick = { submit(category) }, label = { Text(category.name) },
                 )
             }
@@ -140,26 +145,35 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
             value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("Note (optional)") }, singleLine = true,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(today, today.minusDays(1)).forEach { choice ->
-                FilterChip(
-                    selected = date == choice, onClick = { day = choice.toString() },
-                    label = { Text(dayLabel(choice, today)) },
-                )
-            }
-            val isOther = date != today && date != today.minusDays(1)
+        dateField()
+    }
+}
+
+/** Today or yesterday in one tap; any earlier date through the calendar. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DateChooser(date: LocalDate, pick: (LocalDate) -> Unit) {
+    val context = LocalContext.current
+    val today = remember { context.expenses.today() }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(today, today.minusDays(1)).forEach { choice ->
             FilterChip(
-                selected = isOther,
-                onClick = {
-                    DatePickerDialog(
-                        context, { _, year, month, dayOfMonth -> day = LocalDate.of(year, month + 1, dayOfMonth).toString() },
-                        date.year, date.monthValue - 1, date.dayOfMonth,
-                    ).apply {
-                        datePicker.maxDate = today.atStartOfDay(ReportingDates.zone).toInstant().toEpochMilli()
-                    }.show()
-                },
-                label = { Text(if (isOther) dayLabel(date, today) else "Other date") },
+                selected = date == choice, onClick = { pick(choice) },
+                label = { Text(dayLabel(choice, today)) },
             )
         }
+        val isOther = date != today && date != today.minusDays(1)
+        FilterChip(
+            selected = isOther,
+            onClick = {
+                DatePickerDialog(
+                    context, { _, year, month, dayOfMonth -> pick(LocalDate.of(year, month + 1, dayOfMonth)) },
+                    date.year, date.monthValue - 1, date.dayOfMonth,
+                ).apply {
+                    datePicker.maxDate = today.atStartOfDay(ReportingDates.zone).toInstant().toEpochMilli()
+                }.show()
+            },
+            label = { Text(if (isOther) dayLabel(date, today) else "Other date") },
+        )
     }
 }
