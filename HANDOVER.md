@@ -22,11 +22,11 @@ This section is current. Everything after it is the November record, kept for re
 
 **Verified on the vivo (Android 16), 25 December:** app 0.1.0 installs and starts. All 38 Android storage tests passed at source `2e692a9`, including the two new ones and the changed migration test. See [the device record](ops/release/device-storage-verification.md) for the method; this phone freezes background test processes after about 10 seconds, so tests run one at a time.
 
-**Raw database key:** the random key now goes to SQLCipher in raw form, skipping a slow password-stretching step on every connection. All 38 Android tests passed again with it, in 55 seconds instead of 126. Databases made by earlier 0.1.0 builds cannot be opened by it. The vivo still runs the earlier build and holds an entry the owner typed; do not clear or replace it without the owner's agreement.
+**Raw database key:** the random key now goes to SQLCipher in raw form, skipping a slow password-stretching step on every connection. All 38 Android tests passed again with it, in 55 seconds instead of 126. Databases made by earlier 0.1.0 builds cannot be opened by it. With the owner's agreement the vivo's data was cleared and it now runs this build.
 
-**Seen working on the vivo, earlier build:** the owner added an expense and the home screen totalled it. Quick add opened in 0.9 seconds from a cold start with the keyboard and all ten categories.
+**Seen working on the vivo:** quick add opens in about 0.8 seconds from a cold start with the keyboard and all ten categories; empty amount refused; save, automatic close and undo; edit of amount, category and date; delete; entries kept through an app update; the Quick Settings button, added from the app's own set-up section and opened through the system's tile command. Two problems found there were fixed: the category buttons moved when a message appeared, and the keyboard covered the date and Delete buttons while editing.
 
-**Not verified:** undo, edit, delete, the tile and the widget on a phone. The Quick action gesture below has not been tried end to end.
+**Not verified on a phone:** the widget, opening the tile from the lock screen, the gesture below end to end, large text, a screen reader and rotation.
 
 **Gesture on the vivo:** Settings has a **Quick action** screen: hold Volume down with the screen off, then **Open app**. Its list offers “Add expense” separately from the main app. It does not work during music playback. The owner currently uses it for the flashlight; nothing was changed. The “Gestures” list with one-finger swipes is TalkBack's, not this.
 
@@ -34,8 +34,8 @@ This section is current. Everything after it is the November record, kept for re
 
 **Next**
 
-1. With the owner present, run the phone check in [android/README.md](android/README.md) on the vivo and record its gesture menu path.
-2. Agree with the owner how to move the vivo to the raw key build, then install it there.
+1. Finish the phone check in [android/README.md](android/README.md): the items listed above as not verified.
+2. Start two weeks of real use by two people.
 3. Add the evening reminder, repeating entries and budgets.
 
 **Standing requirements**
