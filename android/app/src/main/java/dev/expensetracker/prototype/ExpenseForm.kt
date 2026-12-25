@@ -68,7 +68,7 @@ data class FormStart(val amountPaise: Long, val note: String?, val categoryId: U
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpenseForm(
-    start: FormStart? = null, dateField: @Composable () -> Unit = {},
+    start: FormStart? = null, openKeyboard: Boolean = start == null, dateField: @Composable () -> Unit = {},
     save: suspend (paise: Long, category: CategoryChoice, note: String) -> Unit,
 ) {
     val store = LocalContext.current.expenses
@@ -81,8 +81,8 @@ fun ExpenseForm(
     var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // When editing, the keyboard would cover the date and Delete buttons.
-        if (start == null) focus.requestFocus()
+        // In a dialog the keyboard would cover the note, date and buttons.
+        if (openKeyboard) focus.requestFocus()
         try {
             categories = store.categories()
         } catch (failure: CancellationException) {

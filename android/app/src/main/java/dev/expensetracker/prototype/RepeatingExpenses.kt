@@ -85,7 +85,7 @@ fun DueCard(entry: RepeatingExpense) {
 
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            AmountRow(entry.title, "Due ${dayLabel(entry.nextDue, store.today())}", entry.amountPaise)
+            AmountRow(entry.title, "Due ${dayLabel(entry.nextDue, store.today()).replaceFirstChar { it.lowercase() }}", entry.amountPaise)
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !busy, onClick = {
@@ -128,7 +128,7 @@ fun RepeatingList(entries: List<RepeatingExpense>) {
             )
             entries.forEach { entry ->
                 AmountRow(
-                    entry.title, "Every month on day ${entry.dayOfMonth} · next ${dayLabel(entry.nextDue, today)}",
+                    entry.title, "Every month on day ${entry.dayOfMonth} · next ${dayLabel(entry.nextDue, today).replaceFirstChar { it.lowercase() }}",
                     entry.amountPaise, Modifier.clickable(onClickLabel = "Edit") { editing = entry },
                 )
             }
@@ -169,7 +169,9 @@ private fun RepeatingDialog(entry: RepeatingExpense?, startDay: Int, close: () -
             label = { Text("Day of the month, 1 to 31") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
-        ExpenseForm(entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }) { paise, category, note ->
+        ExpenseForm(
+            entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }, openKeyboard = false,
+        ) { paise, category, note ->
             val chosen = (day.toIntOrNull() ?: 0).also(MonthlyDue::requireDay)
             if (entry == null) {
                 store.addRepeating(paise, category.id, note, chosen)
