@@ -104,4 +104,26 @@ class ExpenseStoreDeviceTest {
         store.add(15_000, groceries, "", LocalDate.of(2026, 12, 25))
         assertEquals(listOf(100), store.takeBudgetAlerts().map { it.threshold })
     }
+
+    @Test fun exportHasTheMonthsExpensesOrAllOfThemOldestFirst() = withStore { store ->
+        val groceries = store.id("Groceries")
+        val transport = store.id("Transport")
+        val december = LocalDate.of(2026, 12, 25)
+        assertTrue(store.exportMonths().isEmpty())
+        store.add(12_345, groceries, "दूध, bread", december)
+        store.add(500, transport, "=1+1", december.withDayOfMonth(1))
+        store.add(700, groceries, "", LocalDate.of(2025, 11, 30))
+        val removed = store.add(999, groceries, "Removed", december)
+        assertTrue(store.delete(removed, 1))
+
+        assertEquals(
+            listOf(ExportMonth(YearMonth.of(2026, 12), 2), ExportMonth(YearMonth.of(2025, 11), 1)), store.exportMonths(),
+        )
+        val heading = "\uFEFFDate,Amount (INR),Category,Note\r\n"
+        val inDecember = "2026-12-01,5.00,Transport,'=1+1\r\n2026-12-25,123.45,Groceries,\"दूध, bread\"\r\n"
+        assertEquals(heading + inDecember, store.exportCsv(YearMonth.of(2026, 12)))
+        assertEquals(heading + "2025-11-30,7.00,Groceries,\r\n" + inDecember, store.exportCsv(null))
+        assertEquals(heading, store.exportCsv(YearMonth.of(2026, 11)))
+        assertEquals(12_845L, store.observeMonth(YearMonth.of(2026, 12)).first().netPaise)
+    }
 }

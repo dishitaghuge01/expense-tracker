@@ -4,6 +4,7 @@ import android.content.Context
 import dev.expensetracker.model.Accounting
 import dev.expensetracker.model.AccountingRecord
 import dev.expensetracker.model.BudgetThresholds
+import dev.expensetracker.model.ExpenseSheet
 import dev.expensetracker.model.LedgerKey
 import dev.expensetracker.model.LedgerKind
 import dev.expensetracker.model.MonthlyDue
@@ -39,6 +40,7 @@ data class RepeatingExpense(
 data class CategoryTotal(val name: String?, val netPaise: Long, val limitPaise: Long? = null)
 data class CategoryLimit(val categoryId: UUID, val name: String, val limitPaise: Long?)
 data class BudgetAlert(val categoryId: UUID, val name: String, val threshold: Int)
+data class ExportMonth(val month: YearMonth, val expenses: Int)
 data class MonthView(val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>)
 
 /** The app's one entry point to saved expenses. Keeps Room and encryption types out of the screens. */
@@ -180,6 +182,25 @@ class ExpenseStore internal constructor(
         withContext(Dispatchers.IO) { LedgerBackup.restore(application, copy, password, it) }
     }
 
+    /** Months that have expenses, newest first. */
+    suspend fun exportMonths(): List<ExportMonth> = exportable(null)
+        .groupingBy { YearMonth.from(it.reportDate) }.eachCount()
+        .map { (month, count) -> ExportMonth(month, count) }.sortedByDescending { it.month }
+
+    /** One month, or everything when [month] is null, oldest first. The result is not protected in any way. */
+    suspend fun exportCsv(month: YearMonth?): String {
+        val names = ledger().allCategories().associate { it.id to it.name }
+        return ExpenseSheet.csv(
+            exportable(month).sortedWith(compareBy({ it.reportDate }, { it.createdAt }))
+                .map { ExpenseSheet.Row(it.reportDate, it.amountPaise, names[it.categoryId], it.merchantLabel) },
+        )
+    }
+
+    /** The same entries the home screen lists. */
+    private suspend fun exportable(month: YearMonth?): List<LocalTransactionEntity> =
+        ledger().observeTransactions(month?.atDay(1) ?: FIRST_DAY, month?.atEndOfMonth() ?: today()).first()
+            .filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
+
     internal suspend fun close() = opening.withLock {
         handle?.close()
         handle = null
@@ -244,6 +265,7 @@ class ExpenseStore internal constructor(
 
         /** Until Google sign-in exists there is one local ledger; sign-in must adopt it, not start empty. */
         private const val LOCAL_SUBJECT = "local-device-owner"
+        private val FIRST_DAY = LocalDate.of(1, 1, 1)
         private val ledgerKey = LedgerKey(LedgerKind.PERSONAL, UUID(0, 0))
 
         internal val BASE_CATEGORIES = listOf(

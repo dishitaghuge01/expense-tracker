@@ -28,6 +28,10 @@ abstract class LocalLedgerDao {
     @Query("SELECT * FROM personal_category WHERE archivedAt IS NULL ORDER BY name COLLATE NOCASE, id")
     abstract fun observeActiveCategories(): Flow<List<PersonalCategoryEntity>>
 
+    /** Archived ones too, because old expenses keep their category. */
+    @Query("SELECT * FROM personal_category")
+    abstract suspend fun allCategories(): List<PersonalCategoryEntity>
+
     @Query("SELECT * FROM personal_category WHERE id = :id")
     abstract suspend fun category(id: UUID): PersonalCategoryEntity?
 
