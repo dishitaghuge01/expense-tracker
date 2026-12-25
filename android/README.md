@@ -7,7 +7,8 @@ Application ID: `dev.expensetracker.prototype`. Not a production identity. Googl
 - **Quick entry:** `QuickAddActivity` opens as a sheet over the current app. Amount, then tap a category to save, with a four-second undo. Note and date are optional.
 - **Ways to open it:** its own “Add expense” launcher icon (for phone gesture settings), the Quick Settings tile, the home screen widget, and the button on the home screen.
 - **Home:** month total, category totals and the list of entries. Tap an entry to edit or delete it.
-- Expenses are stored in the encrypted database on the phone. No permissions, network access, sign-in, sharing or SMS reading.
+- Expenses are stored in the encrypted database on the phone. No network access, sign-in, sharing or SMS reading.
+- **Evening reminder:** optional and off by default. It is the only reason the app asks to send notifications, and it asks only when the reminder is turned on.
 
 The earlier SMS permission check and fictional demo were removed with the 25 December 2026 scope change. They remain in Git history.
 
@@ -29,7 +30,7 @@ Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. The release task checks 
 
 Install over USB with the owner present. This does not validate Google Play distribution.
 
-1. Two icons appear: “Expense Tracker Prototype” and “Add expense”. No permission prompt appears at any point.
+1. Two icons appear: “Expense Tracker Prototype” and “Add expense”. No permission prompt appears unless the evening reminder is turned on.
 2. Open “Add expense”. The keyboard is up with the amount focused. Type 45.50 and tap Groceries. The saved message appears, then the sheet closes and the previous app is still there.
 3. Repeat and tap Undo. The entry is gone from the home screen.
 4. Tap a category with no amount: it asks for the amount and saves nothing.
@@ -38,6 +39,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 7. In the phone's own settings, assign a gesture to “Add expense”. Record the brand, model, OS version and exact menu path.
 8. Edit an entry's amount, category and date, then delete it. The month total follows each change.
 9. Force-stop the app, reopen it and confirm entries are still there. Time how long the first open takes.
-10. Check large text, a screen reader and rotation while typing.
+10. Turn on the evening reminder, allow notifications and set a time a few minutes ahead. Close the app and turn the screen off. It appears within a few minutes and opens quick entry. Check it again the next evening and after a restart.
+11. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.

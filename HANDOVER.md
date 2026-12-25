@@ -12,13 +12,14 @@ This section is current. Everything after it is the November record, kept for re
 - Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
 - Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
 
-**Built on branch `feat/quick-entry`** (app 0.1.0, version code 4)
+**Built on branch `feat/quick-entry`** (app 0.2.0, version code 5)
 
 - Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
+- Optional evening reminder, off by default. It adds the app's only two permissions: notifications, asked for when it is turned on, and running after a restart.
 - SMS permissions, the permission check and the fictional demo were removed.
 
-**Verified on Windows:** 84 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.1.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
+**Verified on Windows:** 88 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.2.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
 
 **Verified on the vivo (Android 16), 25 December:** app 0.1.0 installs and starts. All 38 Android storage tests passed at source `2e692a9`, including the two new ones and the changed migration test. See [the device record](ops/release/device-storage-verification.md) for the method; this phone freezes background test processes after about 10 seconds, so tests run one at a time.
 
@@ -26,17 +27,23 @@ This section is current. Everything after it is the November record, kept for re
 
 **Seen working on the vivo:** quick add opens in about 0.8 seconds from a cold start with the keyboard and all ten categories; empty amount refused; save, automatic close and undo; edit of amount, category and date; delete; entries kept through an app update; the Quick Settings button, added from the app's own set-up section and opened through the system's tile command. Two problems found there were fixed: the category buttons moved when a message appeared, and the keyboard covered the date and Delete buttons while editing.
 
-**Not verified on a phone:** the widget, opening the tile from the lock screen, the gesture below end to end, large text, a screen reader and rotation.
+**Confirmed by the owner on the vivo:** the widget, the Quick action gesture and opening the tile from the lock screen.
 
-**Gesture on the vivo:** Settings has a **Quick action** screen: hold Volume down with the screen off, then **Open app**. Its list offers “Add expense” separately from the main app. It does not work during music playback. The owner currently uses it for the flashlight; nothing was changed. The “Gestures” list with one-finger swipes is TalkBack's, not this.
+**Evening reminder on the vivo:** turning it on asked for permission, the notification appeared when its job was run early by command, and tapping it opened quick entry and cleared it. The first version used an alarm. The phone froze the closed app after about 12 seconds and deleted the alarm, so nothing arrived. The system job that replaced it was still there after the freeze. **Still to confirm:** it arrives by itself with the screen off, which was only seen to run as the owner woke the phone. It is on for 21:00, so ask the owner whether it came, and whether it came again the next day and after a restart.
+
+**Not verified on a phone:** large text, a screen reader and rotation.
+
+**Gesture on the vivo:** Settings has a **Quick action** screen: hold Volume down with the screen off, then **Open app**. Its list offers “Add expense” separately from the main app. It does not work during music playback. The “Gestures” list with one-finger swipes is TalkBack's, not this.
 
 **This batch was written and checked by one session**, not the three separate agents described in the workflow document.
 
 **Next**
 
-1. Finish the phone check in [android/README.md](android/README.md): the items listed above as not verified.
-2. Start two weeks of real use by two people.
-3. Add the evening reminder, repeating entries and budgets.
+1. Confirm the evening reminder arrives by itself (above).
+2. Build repeating entries, then budgets, then the UI design step. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
+3. Start two weeks of real use by two people.
+
+The vivo may now hold the owner's real expenses. Install updates over the top and never clear its data.
 
 **Standing requirements**
 

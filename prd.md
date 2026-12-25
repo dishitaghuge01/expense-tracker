@@ -20,7 +20,7 @@ This section overrides anything below that conflicts with it.
 | Google Pixel | Quick Tap: double-tap the back, screen unlocked | [Tom’s Guide](https://www.tomsguide.com/features/google-pixel-and-samsung-galaxy-phones-now-have-one-of-the-best-secret-iphone-features) |
 | Samsung | Double-tap the back through Good Lock / RegiStar | [How-To Geek](https://www.howtogeek.com/samsung-galaxy-phone-has-more-buttons-than-think-how-to-unlock/) |
 | Xiaomi / Redmi | Back tap, on some models | [TodoAndroid](https://en.todoandroid.es/Set-up-back-tap-on-Xiaomi-with-HyperOS-to-gain-shortcuts/) |
-| vivo | Hold volume down with the screen off, or draw a letter on the dark screen; not yet checked on the T3 Pro | [Beebom](https://gadgets.beebom.com/guides/vivo-shortcut-keys-list), [The Mobile Front](https://themobilefront.com/top-10-hidden-features-in-vivo-phones/) |
+| vivo | Settings, Quick action, Open app: hold volume down with the screen off. Confirmed on the T3 Pro 5G, Android 16, by the owner | [Beebom](https://gadgets.beebom.com/guides/vivo-shortcut-keys-list), [The Mobile Front](https://themobilefront.com/top-10-hidden-features-in-vivo-phones/) |
 | OnePlus, Oppo, Realme, Nothing | Not confirmed | — |
 
 ## 1. Product and customer

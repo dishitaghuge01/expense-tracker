@@ -19,10 +19,18 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 
 **Order of work**
 
-1. Quick entry, tile, widget and home screen on the owner’s phone.
-2. Evening reminder, repeating entries and budgets.
-3. Two people use it for about two weeks. Review missed entries before going further.
-4. Accounts, household and sync, then billing, pilot and release (packages 4–8 below).
+1. Quick entry, tile, widget and home screen on the owner’s phone. Done 25 December 2026.
+2. Evening reminder. Then repeating entries. Then budgets.
+3. UI design (proposed step, added 25 December 2026). Until here screens use plain Material defaults on purpose.
+4. Two people use it for about two weeks. Review missed entries before going further.
+5. Accounts, household and sync, then billing, pilot and release (packages 4–8 below).
+
+| Step | What gets built | Done when |
+|---|---|---|
+| 2a. Evening reminder | Off by default; the person picks the time, 21:00 to start. A daily system job, not an alarm: the vivo T3 Pro deletes an app’s alarms when it freezes the app. No exact-alarm permission. Notification permission is requested only when it is turned on. No amounts or merchants in the text. Skipped if more than three hours late. Tapping it opens quick entry. | It appears on the owner’s phone with the screen off and the app closed, again the next day, and after a restart. |
+| 2b. Repeating entries | Rent, bills and similar: amount, category, note and day of the month. When one is due the app offers it and the person confirms or changes the amount; it never adds spending by itself. A short month uses its last day. New table, so Room schema 4 with a tested migration from 3. | Each month is offered once, a skipped month stays skipped, and existing expenses survive the migration. |
+| 2c. Budgets | A monthly amount per category in the existing `personal_budget` table, with spent and left on the home screen. One alert at 80% and one at 100% per category and month, using the existing `budget_alerts` markers. No carry-over. | Totals match the entries after add, edit, delete and undo; no alert repeats. |
+| 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ## 1. System layout and environments
 
