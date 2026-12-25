@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -75,7 +76,8 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
     val date = LocalDate.parse(day)
 
     LaunchedEffect(Unit) {
-        focus.requestFocus()
+        // When editing, the keyboard would cover the date and Delete buttons.
+        if (existing == null) focus.requestFocus()
         try {
             categories = store.categories()
         } catch (failure: CancellationException) {
@@ -111,7 +113,7 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = amount,
-            onValueChange = { typed -> AmountInput.accept(typed)?.let { amount = it } },
+            onValueChange = { typed -> AmountInput.accept(typed)?.let { amount = it; problem = null } },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             label = { Text("Amount") },
             prefix = { Text("₹") },
@@ -119,15 +121,12 @@ fun ExpenseForm(existing: ExpenseEntry?, save: suspend (Long, CategoryChoice, St
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         )
-        problem?.let {
-            Text(
-                it, color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        // The message takes the hint's place, so the category buttons do not move under the finger.
         Text(
-            if (categories.isEmpty() && problem == null) "Loading categories…" else "Tap a category to save",
+            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save",
+            color = if (problem == null) Color.Unspecified else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite },
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             categories.forEach { category ->
