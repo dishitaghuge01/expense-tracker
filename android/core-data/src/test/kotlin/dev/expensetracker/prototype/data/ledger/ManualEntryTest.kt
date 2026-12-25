@@ -50,6 +50,18 @@ class ManualEntryTest {
         assertEquals(listOf(latest.id, first.id, older.id), view.entries.map { it.id })
     }
 
+    @Test fun `limits show beside spending and before anything is spent`() {
+        val view = ExpenseStore.monthView(
+            YearMonth.of(2026, 12), listOf(ManualEntry.create(45_000, groceries, "", day, now)),
+            mapOf(groceries to "Groceries", transport to "Transport"),
+            limits = mapOf(groceries to 40_000L, transport to 20_000L, UUID(0, 9) to 1_000L),
+        )
+        assertEquals(
+            listOf(CategoryTotal("Groceries", 45_000, 40_000), CategoryTotal("Transport", 0, 20_000)), view.categories,
+        )
+        assertEquals(45_000L, view.netPaise)
+    }
+
     @Test fun `base categories are valid and unique`() {
         val rows = ExpenseStore.BASE_CATEGORIES.map { (code, name) -> PersonalCategoryEntity(UUID.randomUUID(), code, name) }
         assertEquals(10, rows.map { it.name.lowercase() }.toSet().size)

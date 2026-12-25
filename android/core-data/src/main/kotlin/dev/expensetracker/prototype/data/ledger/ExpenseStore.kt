@@ -3,6 +3,7 @@ package dev.expensetracker.prototype.data.ledger
 import android.content.Context
 import dev.expensetracker.model.Accounting
 import dev.expensetracker.model.AccountingRecord
+import dev.expensetracker.model.BudgetThresholds
 import dev.expensetracker.model.LedgerKey
 import dev.expensetracker.model.LedgerKind
 import dev.expensetracker.model.MonthlyDue
@@ -32,19 +33,28 @@ data class RepeatingExpense(
     val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID, val categoryName: String?,
     val dayOfMonth: Int, val nextDue: LocalDate, val version: Long,
 )
-data class CategoryTotal(val name: String?, val netPaise: Long)
+data class CategoryTotal(val name: String?, val netPaise: Long, val limitPaise: Long? = null)
+data class CategoryLimit(val categoryId: UUID, val name: String, val limitPaise: Long?)
+data class BudgetAlert(val categoryId: UUID, val name: String, val threshold: Int)
 data class MonthView(val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>)
 
 /** The app's one entry point to saved expenses. Keeps Room and encryption types out of the screens. */
-class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC()) {
+class ExpenseStore internal constructor(
+    context: Context, private val clock: Clock, private val subject: String, private val afterChange: () -> Unit,
+) {
+    /** [afterChange] runs after anything that can raise spending. */
+    constructor(context: Context, afterChange: () -> Unit) : this(context, Clock.systemUTC(), LOCAL_SUBJECT, afterChange)
+
     private val application = context.applicationContext
     private val opening = Mutex()
     // Held for the life of the process; the tile, widget and home screen all share it.
     private var handle: EncryptedDatabaseHandle<LocalLedgerDatabase>? = null
 
-    private suspend fun ledger(): LocalLedgerDao = opening.withLock {
+    private suspend fun ledger(): LocalLedgerDao = database().ledger()
+
+    private suspend fun database(): LocalLedgerDatabase = opening.withLock {
         handle ?: withContext(Dispatchers.IO) {
-            LocalLedgerDatabase.open(application, LOCAL_SUBJECT).also { opened ->
+            LocalLedgerDatabase.open(application, subject).also { opened ->
                 try {
                     opened.database.ledger().seedCategories(
                         BASE_CATEGORIES.map { (code, name) -> PersonalCategoryEntity(UUID.randomUUID(), code, name) },
@@ -55,7 +65,7 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
                 }
             }
         }.also { handle = it }
-    }.database.ledger()
+    }.database
 
     fun today(): LocalDate = ReportingDates.today(clock)
 
@@ -78,15 +88,18 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
         requireNotFuture(date)
         val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
         ledger().recordManual(record)
+        afterChange()
         return record.id
     }
 
     /** False when the entry changed or disappeared since it was shown. */
     suspend fun edit(entry: ExpenseEntry, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate): Boolean {
         requireNotFuture(date)
-        return ledger().editManual(
+        val changed = ledger().editManual(
             entry.id, amountPaise, ManualEntry.cleanLabel(note), categoryId, date, entry.version, clock.instant(),
         ) == 1
+        if (changed) afterChange()
+        return changed
     }
 
     suspend fun delete(id: UUID, version: Long): Boolean = ledger().deleteManual(id, version) == 1
@@ -96,8 +109,58 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
         emitAll(
             combine(
                 dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeActiveCategories(),
-            ) { records, categories -> monthView(month, records, categories.associate { it.id to it.name }) },
+                dao.observeBudgetsInForce(month),
+            ) { records, categories, budgets ->
+                monthView(
+                    month, records, categories.associate { it.id to it.name },
+                    budgets.associate { it.categoryId to it.limitPaise },
+                )
+            },
         )
+    }
+
+    /** Every category with its limit for the current month, if it has one. */
+    fun observeLimits(): Flow<List<CategoryLimit>> = flow {
+        val dao = ledger()
+        emitAll(
+            combine(dao.observeActiveCategories(), dao.observeBudgetsInForce(YearMonth.from(today()))) { categories, budgets ->
+                val limits = budgets.associate { it.categoryId to it.limitPaise }
+                categories.map { CategoryLimit(it.id, it.name, limits[it.id]) }
+            },
+        )
+    }
+
+    /** Applies from this month on. Spending already past it is on the screen, so it does not alert as well. */
+    suspend fun setLimit(categoryId: UUID, limitPaise: Long) {
+        ledger().setBudget(PersonalBudgetEntity(categoryId, YearMonth.from(today()), limitPaise, clock.instant()))
+        takeBudgetAlerts(categoryId)
+    }
+
+    suspend fun removeLimit(categoryId: UUID) {
+        ledger().removeBudget(categoryId)
+    }
+
+    /** Alerts not yet given this month, now recorded as given. Only the highest one per category. */
+    suspend fun takeBudgetAlerts(only: UUID? = null): List<BudgetAlert> {
+        val database = database()
+        val month = YearMonth.from(today())
+        val view = observeMonth(month).first()
+        return database.ledger().observeBudgetsInForce(month).first().mapNotNull { budget ->
+            if (only != null && budget.categoryId != only) return@mapNotNull null
+            val name = database.ledger().category(budget.categoryId)?.takeIf { it.archivedAt == null }?.name
+                ?: return@mapNotNull null
+            val spent = view.categories.first { it.name == name }.netPaise
+            BudgetThresholds.reached(budget.limitPaise, spent).filter {
+                database.preferences().tryRecordBudgetAlert(
+                    BudgetAlertEntity(ledgerKey, budget.categoryId, month, it, clock.instant()),
+                )
+            }.maxOrNull()?.let { BudgetAlert(budget.categoryId, name, it) }
+        }
+    }
+
+    internal suspend fun close() = opening.withLock {
+        handle?.close()
+        handle = null
     }
 
     /** Soonest first. An entry is waiting for the user once [RepeatingExpense.nextDue] has arrived. */
@@ -144,7 +207,7 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
         requireNotFuture(entry.nextDue)
         requireNotFuture(date)
         val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
-        return ledger().confirmRepeating(entry.id, YearMonth.from(entry.nextDue), record)
+        return ledger().confirmRepeating(entry.id, YearMonth.from(entry.nextDue), record).also { if (it) afterChange() }
     }
 
     suspend fun skipRepeating(entry: RepeatingExpense): Boolean {
@@ -168,6 +231,7 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
 
         internal fun monthView(
             month: YearMonth, records: List<LocalTransactionEntity>, names: Map<UUID, String>,
+            limits: Map<UUID, Long> = emptyMap(),
         ): MonthView {
             val summary = Accounting.summarize(ledgerKey, month, records.map {
                 AccountingRecord(
@@ -177,8 +241,12 @@ class ExpenseStore(context: Context, private val clock: Clock = Clock.systemUTC(
             })
             return MonthView(
                 netPaise = summary.totals.netPaise,
-                categories = summary.categories.map { (id, totals) -> CategoryTotal(names[id], totals.netPaise) }
-                    .sortedByDescending { it.netPaise },
+                categories = (
+                    summary.categories.map { (id, totals) -> CategoryTotal(names[id], totals.netPaise, limits[id]) } +
+                        // A limit with nothing spent yet still shows what is left.
+                        limits.filterKeys { it in names && it !in summary.categories }
+                            .map { (id, limit) -> CategoryTotal(names[id], 0, limit) }
+                    ).sortedByDescending { it.netPaise },
                 entries = records.filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
                     .sortedWith(compareByDescending<LocalTransactionEntity> { it.reportDate }.thenByDescending { it.createdAt })
                     .map {

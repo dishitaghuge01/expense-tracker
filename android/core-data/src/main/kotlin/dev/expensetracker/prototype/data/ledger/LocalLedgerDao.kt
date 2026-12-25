@@ -55,6 +55,15 @@ abstract class LocalLedgerDao {
     @Query("SELECT * FROM personal_budget WHERE month = :month ORDER BY categoryId")
     abstract fun observeBudgets(month: YearMonth): Flow<List<PersonalBudgetEntity>>
 
+    /** A limit stays in force until a later month sets a different one. */
+    @Query("""SELECT * FROM personal_budget AS budget WHERE month = (SELECT MAX(month) FROM personal_budget
+        WHERE categoryId = budget.categoryId AND month <= :month) ORDER BY categoryId""")
+    abstract fun observeBudgetsInForce(month: YearMonth): Flow<List<PersonalBudgetEntity>>
+
+    /** Every month's limit goes, because an earlier one would otherwise come back into force. */
+    @Query("DELETE FROM personal_budget WHERE categoryId = :categoryId")
+    abstract suspend fun removeBudget(categoryId: UUID): Int
+
     @Query("SELECT * FROM local_transaction WHERE id = :id")
     abstract suspend fun transaction(id: UUID): LocalTransactionEntity?
 
