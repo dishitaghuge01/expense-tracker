@@ -26,7 +26,9 @@ This section is current. Everything after it is the November record, kept for re
 
 **Seen working on the vivo, earlier build:** the owner added an expense and the home screen totalled it. Quick add opened in 0.9 seconds from a cold start with the keyboard and all ten categories.
 
-**Not verified:** undo, edit, delete, the tile and the widget on a phone. The “Gestures” list with one-finger swipes is TalkBack's, not the shortcut setting to look for.
+**Not verified:** undo, edit, delete, the tile and the widget on a phone. The Quick action gesture below has not been tried end to end.
+
+**Gesture on the vivo:** Settings has a **Quick action** screen: hold Volume down with the screen off, then **Open app**. Its list offers “Add expense” separately from the main app. It does not work during music playback. The owner currently uses it for the flashlight; nothing was changed. The “Gestures” list with one-finger swipes is TalkBack's, not this.
 
 **This batch was written and checked by one session**, not the three separate agents described in the workflow document.
 
