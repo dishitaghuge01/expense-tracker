@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.expensetracker.model.Inr
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
 import dev.expensetracker.prototype.data.EncryptedRoomFactory
+import java.io.File
 
 /** Local ledger and inactive rule storage; cache, sync and automatic capture remain pending. */
 @Database(
@@ -16,7 +17,7 @@ import dev.expensetracker.prototype.data.EncryptedRoomFactory
         LocalTransactionEntity::class, CaptureObservationEntity::class,
         MerchantRuleEntity::class, SharingRuleEntity::class, CorrectionUndoEntity::class, CoverageCheckEntity::class,
         LocalSettingsEntity::class, BudgetAlertEntity::class, RepeatingEntryEntity::class],
-    version = 4,
+    version = LocalLedgerDatabase.VERSION,
     exportSchema = true,
 )
 @TypeConverters(LedgerConverters::class)
@@ -26,12 +27,20 @@ abstract class LocalLedgerDatabase : RoomDatabase() {
     abstract fun preferences(): LocalPreferencesDao
 
     companion object {
+        const val VERSION = 4
+        private val migrations =
+            arrayOf(LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3, LedgerMigrations.FROM_3_TO_4)
+
         @WorkerThread
         fun open(context: Context, authenticatedSubject: String): EncryptedDatabaseHandle<LocalLedgerDatabase> =
             EncryptedRoomFactory(context).open(
-                authenticatedSubject, LocalLedgerDatabase::class.java,
-                LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3, LedgerMigrations.FROM_3_TO_4,
-                callbacks = listOf(LedgerConstraints),
+                authenticatedSubject, LocalLedgerDatabase::class.java, *migrations, callbacks = listOf(LedgerConstraints),
+            )
+
+        @WorkerThread
+        internal fun openCopy(context: Context, file: File, password: ByteArray): EncryptedDatabaseHandle<LocalLedgerDatabase> =
+            EncryptedRoomFactory(context).openCopy(
+                file, password, LocalLedgerDatabase::class.java, *migrations, callbacks = listOf(LedgerConstraints),
             )
     }
 }

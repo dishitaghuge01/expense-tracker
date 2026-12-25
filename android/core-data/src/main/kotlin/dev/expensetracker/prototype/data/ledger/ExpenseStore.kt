@@ -10,7 +10,10 @@ import dev.expensetracker.model.MonthlyDue
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.model.TransactionStatus
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
+import java.io.File
+import java.io.InputStream
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -158,6 +161,25 @@ class ExpenseStore internal constructor(
         }
     }
 
+    suspend fun contents(): LedgerContents = database().let { withContext(Dispatchers.IO) { LedgerBackup.contents(it) } }
+
+    /** Writes everything into [destination], locked with [password]. */
+    suspend fun makeBackup(password: String, destination: File) = database().let {
+        withContext(Dispatchers.IO) { LedgerBackup.make(application, it, password, clock.instant(), destination) }
+    }
+
+    /** Checks a backup and copies its still-locked contents to [copy]. Returns when it was made. */
+    suspend fun readBackup(input: InputStream, copy: File): Instant =
+        withContext(Dispatchers.IO) { LedgerBackup.read(input, copy) }
+
+    suspend fun backupContents(copy: File, password: String): LedgerContents =
+        withContext(Dispatchers.IO) { LedgerBackup.contents(application, copy, password) }
+
+    /** Replaces everything on this phone, or changes nothing if it fails. */
+    suspend fun restoreBackup(copy: File, password: String) = database().let {
+        withContext(Dispatchers.IO) { LedgerBackup.restore(application, copy, password, it) }
+    }
+
     internal suspend fun close() = opening.withLock {
         handle?.close()
         handle = null
@@ -218,6 +240,8 @@ class ExpenseStore internal constructor(
     private fun requireNotFuture(date: LocalDate) = require(!date.isAfter(today())) { "FUTURE_DATE" }
 
     companion object {
+        const val MIN_BACKUP_PASSWORD = LedgerBackup.MIN_PASSWORD
+
         /** Until Google sign-in exists there is one local ledger; sign-in must adopt it, not start empty. */
         private const val LOCAL_SUBJECT = "local-device-owner"
         private val ledgerKey = LedgerKey(LedgerKind.PERSONAL, UUID(0, 0))

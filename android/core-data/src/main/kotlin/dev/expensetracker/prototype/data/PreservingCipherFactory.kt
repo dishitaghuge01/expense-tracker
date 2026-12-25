@@ -10,8 +10,16 @@ import net.zetetic.database.sqlcipher.SQLiteOpenHelper
  * SQLCipher's standard Room adapter passes a null corruption handler, whose default
  * can delete a database. Keep the same SQLCipher/Room API but explicitly refuse deletion.
  */
-internal class PreservingCipherFactory(private val secret: ByteArray) : SupportSQLiteOpenHelper.Factory {
-    init { require(secret.size == SecretEnvelope.SECRET_BYTES) { "INVALID_SECRET_SIZE" } }
+internal class PreservingCipherFactory private constructor(private val newKey: () -> ByteArray) :
+    SupportSQLiteOpenHelper.Factory {
+    constructor(secret: ByteArray) : this({ rawKey(secret) }) {
+        require(secret.size == SecretEnvelope.SECRET_BYTES) { "INVALID_SECRET_SIZE" }
+    }
+
+    companion object {
+        /** SQLCipher stretches the password itself: 256,000 rounds of PBKDF2 with a salt kept in the file. */
+        fun forPassword(password: ByteArray) = PreservingCipherFactory { password.copyOf() }
+    }
 
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
         val preserveFile = DatabaseErrorHandler { database, _ ->
@@ -21,7 +29,7 @@ internal class PreservingCipherFactory(private val secret: ByteArray) : SupportS
                 throw SQLiteException("DATABASE_OPEN_FAILED")
             }
         }
-        val key = rawKey(secret)
+        val key = newKey()
         return object : SQLiteOpenHelper(
             configuration.context, configuration.name, key, null, configuration.callback.version,
             0, preserveFile, null, false,
