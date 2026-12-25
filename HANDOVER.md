@@ -20,7 +20,7 @@ This section is current. Everything after it is the November record, kept for re
 
 **Verified on Windows:** 83 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.1.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
 
-**Not verified:** nothing in 0.1.0 has run on a phone yet. The 38 Android tests compile but the two new ones, and the changed migration test, have never been executed. Which gestures the T3 Pro offers is unchecked.
+**Not verified:** nothing in 0.1.0 has run on a phone yet. The 38 Android tests compile but the two new ones, and the changed migration test, have never been executed. Which gestures the T3 Pro offers is unchecked. The first attempt to connect it stopped at USB: Windows reported a device descriptor failure, so nothing was installed. The “Gestures” list with one-finger swipes is TalkBack's, not the shortcut setting to look for.
 
 **This batch was written and checked by one session**, not the three separate agents described in the workflow document.
 
