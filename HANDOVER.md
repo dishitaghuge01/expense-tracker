@@ -1,6 +1,44 @@
 # Session handover — read before resuming
 
-## 1. Current owner instructions and resumed work
+## 1. Current state and owner decisions (25 December 2026)
+
+This section is current. Everything after it is the November record, kept for reference; where they differ, this wins.
+
+**Owner decisions**
+
+- v1 is **quick manual entry**, opened by a shortcut or gesture right after paying. SMS and notification reading are out of v1 and may return later only as a “tap to add” helper. The reasons are at the top of [prd.md](prd.md).
+- Gestures in general, not back tap alone: use whichever each phone maker offers, with the Quick Settings tile and widget as the dependable options.
+- Accounts, household sync and billing wait until two people have used quick entry for about two weeks.
+- Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
+- Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
+
+**Built on branch `feat/quick-entry`** (app 0.1.0, version code 4)
+
+- Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
+- Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
+- SMS permissions, the permission check and the fictional demo were removed.
+
+**Verified on Windows:** 83 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.1.0 code. Room schema exports and dependency locks are unchanged. The amount/date edit rule was also checked against plain SQLite.
+
+**Not verified:** nothing in 0.1.0 has run on a phone yet. The 38 Android tests compile but the two new ones, and the changed migration test, have never been executed. Which gestures the T3 Pro offers is unchecked.
+
+**This batch was written and checked by one session**, not the three separate agents described in the workflow document.
+
+**Next**
+
+1. With the owner present, run the phone check in [android/README.md](android/README.md) on the vivo and record its gesture menu path.
+2. Run the Android tests on it using the method in `ops/release/device-storage-verification.md`.
+3. Add the evening reminder, repeating entries and budgets.
+
+**Standing requirements**
+
+- Follow `prd.md` and `buildplan.md`; ask before changing approach. Make small scoped commits.
+- Arrange phone installs and prompts with the owner first. Avoid `connectedDebugAndroidTest`: its default runner collects broad logcat.
+- No real expenses, SMS, statements, credentials, signing keys or phone identifiers in Git, logs or reports. Permission to code is not permission to spend or provision cloud services.
+
+**Windows setup:** Java 17 and the Android SDK are in `~/.expense-tracker-toolchain`. In Git Bash, `source ops/release/android-env.sh`, then use `./gradlew` from `android/`. Backend tooling has not been set up on Windows.
+
+## 1a. November instructions and resumed work (historical)
 
 **The owner authorized continuing work on the missing package-1 prerequisites and explicitly connected the phone for debugging.** The earlier handover pause and phone-test deferral are lifted for this agreed work. The owner has since disconnected the phone; arrange any future phone tests first. This is not blanket authorization for unattended installs, spending, cloud provisioning or advancing new package-2 features.
 
