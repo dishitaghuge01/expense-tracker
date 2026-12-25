@@ -21,8 +21,9 @@ internal class PreservingCipherFactory(private val secret: ByteArray) : SupportS
                 throw SQLiteException("DATABASE_OPEN_FAILED")
             }
         }
+        val key = rawKey(secret)
         return object : SQLiteOpenHelper(
-            configuration.context, configuration.name, secret, null, configuration.callback.version,
+            configuration.context, configuration.name, key, null, configuration.callback.version,
             0, preserveFile, null, false,
         ) {
             override fun onCreate(db: SQLiteDatabase) = configuration.callback.onCreate(db)
@@ -32,6 +33,30 @@ internal class PreservingCipherFactory(private val secret: ByteArray) : SupportS
                 configuration.callback.onDowngrade(db, oldVersion, newVersion)
             override fun onConfigure(db: SQLiteDatabase) = configuration.callback.onConfigure(db)
             override fun onOpen(db: SQLiteDatabase) = configuration.callback.onOpen(db)
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    key.fill(0)
+                }
+            }
         }
     }
+}
+
+/**
+ * SQLCipher's raw key form, x'<64 hex digits>'. The secret is already 256 random bits, so password
+ * stretching adds no protection and would slow every pooled connection, and so the quick-add pop-up.
+ */
+internal fun rawKey(secret: ByteArray): ByteArray {
+    val digits = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
+    val key = ByteArray(secret.size * 2 + 3)
+    key[0] = 'x'.code.toByte()
+    key[1] = '\''.code.toByte()
+    secret.forEachIndexed { index, byte ->
+        key[2 + index * 2] = digits[(byte.toInt() shr 4) and 0xf]
+        key[3 + index * 2] = digits[byte.toInt() and 0xf]
+    }
+    key[key.lastIndex] = '\''.code.toByte()
+    return key
 }
