@@ -8,12 +8,15 @@ This section is current. Everything after it is the November record, kept for re
 
 - v1 is **quick manual entry**, opened by a shortcut or gesture right after paying. SMS and notification reading are out of v1 and may return later only as a “tap to add” helper. The reasons are at the top of [prd.md](prd.md).
 - Gestures in general, not back tap alone: use whichever each phone maker offers, with the Quick Settings tile and widget as the dependable options.
-- Accounts, household sync and billing wait until two people have used quick entry for about two weeks.
+- 26 December: the owner asked to start family sharing now instead of waiting for the two-week trial. Billing still waits.
 - Before the UI step, build what a Play launch needs from the personal app, one at a time: backup and restore (done), spreadsheet export (done), app lock (done), and the user's own categories (done). The UI step is next.
 - Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
 - Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
 
-**In `main`** since 26 December through pull request 1 (app 0.8.0, version code 11). UI work is on branch `feat/ui-design`.
+**In `main`** since 26 December through pull request 1 (app 0.8.0, version code 11). UI work is on branch `feat/ui-design`. Newer work is on `feat/family`, which includes it:
+
+- **App 0.9.0 (version code 12):** refunds, who an expense was for, find expenses and weekly review. 112 JVM tests, lint and debug and release builds pass. **Not yet installed or tried on the phone**; the phone tests compile but have not run. Update over the top, never clear data.
+- **Family database:** households, invites, shared expenses, categories and limits, with tests. Nothing uses it yet. The next step is the API, then Google sign-in, which needs the owner to create a Supabase project and a Google sign-in client. See “Family sharing” in [buildplan.md](buildplan.md).
 
 - Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
