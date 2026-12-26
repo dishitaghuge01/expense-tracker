@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import dev.expensetracker.model.Inr
 import dev.expensetracker.model.MonthlyDue
+import dev.expensetracker.model.TransactionKind
 import dev.expensetracker.model.TransactionStatus
 import java.time.Instant
 import java.time.LocalDate
@@ -107,6 +108,26 @@ abstract class LocalLedgerDao {
     @Query("SELECT * FROM local_transaction WHERE reportDate BETWEEN :from AND :to ORDER BY reportDate DESC, id")
     abstract fun observeTransactions(from: LocalDate, to: LocalDate): Flow<List<LocalTransactionEntity>>
 
+    /**
+     * The same days, plus the expense behind each refund and that expense's other refunds.
+     * A refund only counts when its expense is known and all its refunds together fit within it.
+     */
+    @Query("""SELECT * FROM local_transaction WHERE reportDate BETWEEN :from AND :to
+        OR id IN (SELECT refundOfId FROM local_transaction WHERE refundOfId IS NOT NULL AND reportDate BETWEEN :from AND :to)
+        OR refundOfId IN (SELECT refundOfId FROM local_transaction WHERE refundOfId IS NOT NULL AND reportDate BETWEEN :from AND :to)""")
+    abstract fun observeForTotals(from: LocalDate, to: LocalDate): Flow<List<LocalTransactionEntity>>
+
+    @Query("SELECT * FROM local_transaction WHERE refundOfId = :expenseId ORDER BY reportDate, createdAt")
+    abstract fun observeRefunds(expenseId: UUID): Flow<List<LocalTransactionEntity>>
+
+    @Query("SELECT * FROM local_transaction WHERE refundOfId = :expenseId")
+    protected abstract suspend fun refunds(expenseId: UUID): List<LocalTransactionEntity>
+
+    /** Most used first. "Mum" and "mum" are one. */
+    @Query("""SELECT beneficiaryLabel FROM local_transaction WHERE beneficiaryLabel IS NOT NULL
+        GROUP BY beneficiaryLabel COLLATE NOCASE ORDER BY COUNT(*) DESC, beneficiaryLabel COLLATE NOCASE""")
+    abstract fun observeForLabels(): Flow<List<String>>
+
     @Query("SELECT * FROM capture_observation WHERE fingerprint = :fingerprint")
     abstract suspend fun observation(fingerprint: String): CaptureObservationEntity?
 
@@ -129,32 +150,74 @@ abstract class LocalLedgerDao {
     @Transaction
     open suspend fun recordManual(record: LocalTransactionEntity) {
         require(record.reasonCode == MANUAL_ENTRY && record.status == TransactionStatus.CONFIRMED) { "NOT_A_MANUAL_ENTRY" }
+        require(record.kind == TransactionKind.EXPENSE) { "NOT_AN_EXPENSE" }
         require(record.sharedId == null && record.shareVersion == null && record.shareState == "private") {
             "NEW_RECORD_MUST_BE_PRIVATE"
         }
         insertTransactionRow(record)
     }
 
+    /** Money back can arrive in parts, but never adds up to more than was paid or comes before the payment. */
+    @Transaction
+    open suspend fun recordRefund(expenseId: UUID, amountPaise: Long, date: LocalDate, at: Instant): Boolean {
+        val expense = transaction(expenseId) ?: return false
+        require(expense.kind == TransactionKind.EXPENSE && expense.status == TransactionStatus.CONFIRMED) { "NOT_AN_EXPENSE" }
+        require(expense.reasonCode == MANUAL_ENTRY && expense.sharedId == null) { "NOT_A_MANUAL_ENTRY" }
+        require(!date.isBefore(expense.reportDate)) { "REFUND_BEFORE_EXPENSE" }
+        require(Inr.requireAmount(amountPaise) <= expense.amountPaise - refunds(expenseId).sumOf { it.amountPaise }) {
+            "REFUND_TOO_LARGE"
+        }
+        insertTransactionRow(ManualEntry.refund(expense, amountPaise, date, at))
+        return true
+    }
+
     @Query("""UPDATE local_transaction SET amountPaise = :amountPaise, merchantLabel = :label, categoryId = :categoryId,
-        reportDate = :date, localVersion = localVersion + 1, updatedAt = :at
+        beneficiaryLabel = :forWhom, reportDate = :date, localVersion = localVersion + 1, updatedAt = :at
         WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807
-        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL AND refundOfId IS NULL""")
     protected abstract suspend fun editManualRow(
-        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, forWhom: String?, date: LocalDate,
+        expectedVersion: Long, at: Instant,
     ): Int
 
-    /** Returns 0 for a stale version, a detected payment or an entry that is already shared. */
-    suspend fun editManual(
-        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+    @Query("""UPDATE local_transaction SET merchantLabel = :label, categoryId = :categoryId, beneficiaryLabel = :forWhom,
+        localVersion = localVersion + 1, updatedAt = :at WHERE refundOfId = :expenseId""")
+    protected abstract suspend fun updateRefundDetails(
+        expenseId: UUID, label: String?, categoryId: UUID, forWhom: String?, at: Instant,
+    )
+
+    /** Returns 0 for a stale version, a refund, a detected payment or an entry that is already shared. */
+    @Transaction
+    open suspend fun editManual(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, forWhom: String?, date: LocalDate,
+        expectedVersion: Long, at: Instant,
     ): Int {
         Inr.requireAmount(amountPaise)
         label?.let { requireLabel(it, 80) }
-        return editManualRow(id, amountPaise, label, categoryId, date, expectedVersion, at)
+        forWhom?.let { requireLabel(it, 40) }
+        val refunds = refunds(id)
+        require(refunds.sumOf { it.amountPaise } <= amountPaise) { "BELOW_REFUNDS" }
+        require(refunds.none { it.reportDate.isBefore(date) }) { "REFUND_BEFORE_EXPENSE" }
+        val changed = editManualRow(id, amountPaise, label, categoryId, forWhom, date, expectedVersion, at)
+        if (changed == 1) updateRefundDetails(id, label, categoryId, forWhom, at)
+        return changed
     }
 
     @Query("""DELETE FROM local_transaction WHERE id = :id AND localVersion = :expectedVersion
         AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
-    abstract suspend fun deleteManual(id: UUID, expectedVersion: Long): Int
+    protected abstract suspend fun deleteManualRow(id: UUID, expectedVersion: Long): Int
+
+    @Query("DELETE FROM local_transaction WHERE refundOfId = :expenseId")
+    protected abstract suspend fun deleteRefunds(expenseId: UUID)
+
+    /** An expense takes its refunds with it: money back for nothing would lower the total. */
+    @Transaction
+    open suspend fun deleteManual(id: UUID, expectedVersion: Long): Int {
+        val row = transaction(id)
+        if (row == null || row.localVersion != expectedVersion || row.reasonCode != MANUAL_ENTRY || row.sharedId != null) return 0
+        deleteRefunds(id)
+        return deleteManualRow(id, expectedVersion)
+    }
 
     @Query("SELECT * FROM repeating_entry")
     abstract fun observeRepeating(): Flow<List<RepeatingEntryEntity>>

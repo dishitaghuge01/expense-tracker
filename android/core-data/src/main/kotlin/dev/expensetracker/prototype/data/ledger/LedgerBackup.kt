@@ -62,7 +62,7 @@ internal object LedgerBackup {
             it.getInt(0)
         }
         return LedgerContents(
-            expenses = count("*) FROM local_transaction"), repeating = count("*) FROM repeating_entry"),
+            expenses = count("*) FROM local_transaction WHERE refundOfId IS NULL"), repeating = count("*) FROM repeating_entry"),
             limits = count("DISTINCT categoryId) FROM personal_budget"), categories = changedCategories(ledger),
         )
     }

@@ -15,12 +15,18 @@ internal object ManualEntry {
     fun cleanLabel(typed: String): String? =
         Normalizer.normalize(typed, Normalizer.Form.NFC).trim().ifEmpty { null }
 
-    fun create(amountPaise: Long, categoryId: UUID, typedLabel: String, date: LocalDate, now: Instant) =
+    fun create(amountPaise: Long, categoryId: UUID, typedLabel: String, date: LocalDate, now: Instant, forWhom: String = "") =
         LocalTransactionEntity(
             id = UUID.randomUUID(), accountId = null, amountPaise = amountPaise, kind = TransactionKind.EXPENSE,
             // The user picks a day, not a time, so no event instant is invented.
             reportDate = date, occurredAt = null, observedAt = now, dateSource = "manual",
-            merchantLabel = cleanLabel(typedLabel), categoryId = categoryId, confidence = "manual",
+            merchantLabel = cleanLabel(typedLabel), categoryId = categoryId, beneficiaryLabel = cleanLabel(forWhom), confidence = "manual",
             reasonCode = MANUAL_ENTRY, status = TransactionStatus.CONFIRMED, createdAt = now, updatedAt = now,
         )
+
+    /** Money back for [expense]. It carries the expense's details, so it can be found and totalled with it. */
+    fun refund(expense: LocalTransactionEntity, amountPaise: Long, date: LocalDate, now: Instant) = expense.copy(
+        id = UUID.randomUUID(), amountPaise = amountPaise, kind = TransactionKind.REFUND, reportDate = date,
+        occurredAt = null, observedAt = now, refundOfId = expense.id, localVersion = 1, createdAt = now, updatedAt = now,
+    )
 }

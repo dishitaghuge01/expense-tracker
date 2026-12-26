@@ -3,12 +3,14 @@ package dev.expensetracker.prototype.data.ledger
 import android.content.Context
 import dev.expensetracker.model.Accounting
 import dev.expensetracker.model.AccountingRecord
+import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.BudgetThresholds
 import dev.expensetracker.model.ExpenseSheet
 import dev.expensetracker.model.LedgerKey
 import dev.expensetracker.model.LedgerKind
 import dev.expensetracker.model.MonthlyDue
 import dev.expensetracker.model.ReportingDates
+import dev.expensetracker.model.TransactionKind
 import dev.expensetracker.model.TransactionStatus
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
 import java.io.File
@@ -32,8 +34,13 @@ import kotlinx.coroutines.withContext
 data class CategoryChoice(val id: UUID, val name: String)
 data class ExpenseEntry(
     val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID?, val categoryName: String?,
-    val date: LocalDate, val version: Long,
-)
+    val date: LocalDate, val version: Long, val forWhom: String? = null,
+    /** The expense this money came back for. Null for an ordinary expense. */
+    val refundOf: UUID? = null,
+) {
+    /** What it does to the total: a refund lowers it. */
+    val effectPaise: Long get() = if (refundOf == null) amountPaise else -amountPaise
+}
 data class RepeatingExpense(
     val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID, val categoryName: String?,
     val dayOfMonth: Int, val nextDue: LocalDate, val version: Long,
@@ -42,8 +49,21 @@ data class CategoryTotal(val categoryId: UUID?, val name: String?, val netPaise:
 data class Category(val id: UUID, val name: String, val hidden: Boolean)
 data class CategoryLimit(val categoryId: UUID, val name: String, val limitPaise: Long?)
 data class BudgetAlert(val categoryId: UUID, val name: String, val threshold: Int)
-data class ExportMonth(val month: YearMonth, val expenses: Int)
-data class MonthView(val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>)
+data class ExportMonth(val month: YearMonth, val entries: Int)
+data class MonthView(
+    val netPaise: Long, val categories: List<CategoryTotal>, val entries: List<ExpenseEntry>, val refundsPaise: Long = 0,
+)
+data class DayTotal(val date: LocalDate, val netPaise: Long)
+/** Monday to Sunday. [days] always has all seven. */
+data class WeekView(
+    val netPaise: Long, val weekBeforePaise: Long, val days: List<DayTotal>, val categories: List<CategoryTotal>,
+    val entries: List<ExpenseEntry>,
+)
+/** Everything set must match. [words] are looked for in the note, category, person and amount. */
+data class EntryFilter(
+    val words: String = "", val categoryId: UUID? = null, val forWhom: String? = null, val month: YearMonth? = null,
+)
+data class FoundEntries(val netPaise: Long, val entries: List<ExpenseEntry>)
 
 /** The app's one entry point to saved expenses. Keeps Room and encryption types out of the screens. */
 class ExpenseStore internal constructor(
@@ -83,7 +103,8 @@ class ExpenseStore internal constructor(
     fun observeChoices(keep: UUID? = null): Flow<List<CategoryChoice>> = flow {
         val dao = ledger()
         val today = today()
-        val uses = dao.observeTransactions(today.minusDays(90), today).first().groupingBy { it.categoryId }.eachCount()
+        val uses = dao.observeTransactions(today.minusDays(90), today).first()
+            .filter { it.refundOfId == null }.groupingBy { it.categoryId }.eachCount()
         emitAll(
             dao.observeCategories().map { all ->
                 all.filter { it.archivedAt == null || it.id == keep }
@@ -118,31 +139,84 @@ class ExpenseStore internal constructor(
     }
 
     /** Returns the new entry's ID; its version is 1 until edited. */
-    suspend fun add(amountPaise: Long, categoryId: UUID, note: String, date: LocalDate): UUID {
+    suspend fun add(amountPaise: Long, categoryId: UUID, note: String, date: LocalDate, forWhom: String = ""): UUID {
         requireNotFuture(date)
-        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
+        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant(), forWhom)
         ledger().recordManual(record)
         afterChange()
         return record.id
     }
 
     /** False when the entry changed or disappeared since it was shown. */
-    suspend fun edit(entry: ExpenseEntry, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate): Boolean {
+    suspend fun edit(
+        entry: ExpenseEntry, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate,
+        forWhom: String = entry.forWhom.orEmpty(),
+    ): Boolean {
         requireNotFuture(date)
         val changed = ledger().editManual(
-            entry.id, amountPaise, ManualEntry.cleanLabel(note), categoryId, date, entry.version, clock.instant(),
+            entry.id, amountPaise, ManualEntry.cleanLabel(note), categoryId, ManualEntry.cleanLabel(forWhom), date,
+            entry.version, clock.instant(),
         ) == 1
         if (changed) afterChange()
         return changed
     }
 
+    /** Deleting an expense also deletes its refunds. */
     suspend fun delete(id: UUID, version: Long): Boolean = ledger().deleteManual(id, version) == 1
+
+    /** Money that came back for [expense]. It lowers the month it arrived in, not the month of the expense. */
+    suspend fun addRefund(expense: ExpenseEntry, amountPaise: Long, date: LocalDate): Boolean {
+        requireNotFuture(date)
+        return ledger().recordRefund(expense.id, amountPaise, date, clock.instant())
+    }
+
+    /** Spending goes back up, so a limit may now be reached. */
+    suspend fun removeRefund(refund: ExpenseEntry): Boolean {
+        require(refund.refundOf != null) { "NOT_A_REFUND" }
+        return delete(refund.id, refund.version).also { if (it) afterChange() }
+    }
+
+    /** Oldest first. */
+    fun observeRefunds(expense: UUID): Flow<List<ExpenseEntry>> = flow {
+        val names = ledger().allCategories().associate { it.id to it.name }
+        emitAll(ledger().observeRefunds(expense).map { all -> all.map { entry(it, names) } })
+    }
+
+    suspend fun expense(id: UUID): ExpenseEntry? = ledger().transaction(id)?.let { row ->
+        entry(row, ledger().allCategories().associate { it.id to it.name })
+    }
+
+    /** Everyone an expense was marked for, most used first. */
+    fun observeForLabels(): Flow<List<String>> = flow { emitAll(ledger().observeForLabels()) }
+
+    /** Newest first, with what the found entries add up to. */
+    fun search(filter: EntryFilter): Flow<FoundEntries> = flow {
+        val dao = ledger()
+        val from = filter.month?.atDay(1) ?: FIRST_DAY
+        emitAll(
+            combine(dao.observeTransactions(from, filter.month?.atEndOfMonth() ?: today()), dao.observeCategories()) { rows, all ->
+                val found = entries(rows, all.associate { it.id to it.name }).filter { matches(it, filter) }
+                FoundEntries(found.sumOf { it.effectPaise }, found)
+            },
+        )
+    }
+
+    /** The week that [day] falls in. */
+    fun observeWeek(day: LocalDate): Flow<WeekView> = flow {
+        val dao = ledger()
+        val monday = ReportingDates.weekStart(day)
+        emitAll(
+            combine(dao.observeForTotals(monday.minusDays(7), monday.plusDays(6)), dao.observeCategories()) { rows, all ->
+                weekView(monday, rows, all.associate { it.id to it.name })
+            },
+        )
+    }
 
     fun observeMonth(month: YearMonth): Flow<MonthView> = flow {
         val dao = ledger()
         emitAll(
             combine(
-                dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeCategories(),
+                dao.observeForTotals(month.atDay(1), month.atEndOfMonth()), dao.observeCategories(),
                 dao.observeBudgetsInForce(month),
             ) { records, categories, budgets ->
                 val hidden = categories.filter { it.archivedAt != null }.map { it.id }.toSet()
@@ -222,7 +296,12 @@ class ExpenseStore internal constructor(
         val names = ledger().allCategories().associate { it.id to it.name }
         return ExpenseSheet.csv(
             exportable(month).sortedWith(compareBy({ it.reportDate }, { it.createdAt }))
-                .map { ExpenseSheet.Row(it.reportDate, it.amountPaise, names[it.categoryId], it.merchantLabel) },
+                .map {
+                    ExpenseSheet.Row(
+                        it.reportDate, it.amountPaise, names[it.categoryId], it.merchantLabel, it.beneficiaryLabel,
+                        refund = it.kind == TransactionKind.REFUND,
+                    )
+                },
         )
     }
 
@@ -275,11 +354,11 @@ class ExpenseStore internal constructor(
 
     /** Adds this month's expense. The amount, category, note and date may differ from the usual ones. */
     suspend fun confirmRepeating(
-        entry: RepeatingExpense, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate,
+        entry: RepeatingExpense, amountPaise: Long, categoryId: UUID, note: String, date: LocalDate, forWhom: String = "",
     ): Boolean {
         requireNotFuture(entry.nextDue)
         requireNotFuture(date)
-        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant())
+        val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant(), forWhom)
         return ledger().confirmRepeating(entry.id, YearMonth.from(entry.nextDue), record).also { if (it) afterChange() }
     }
 
@@ -319,12 +398,7 @@ class ExpenseStore internal constructor(
             month: YearMonth, records: List<LocalTransactionEntity>, names: Map<UUID, String>,
             limits: Map<UUID, Long> = emptyMap(),
         ): MonthView {
-            val summary = Accounting.summarize(ledgerKey, month, records.map {
-                AccountingRecord(
-                    id = it.id, ledger = ledgerKey, payerId = ledgerKey.id, kind = it.kind, amountPaise = it.amountPaise,
-                    reportDate = it.reportDate, categoryId = it.categoryId, status = it.status, refundOfId = it.refundOfId,
-                )
-            })
+            val summary = Accounting.summarize(ledgerKey, month, records.map(::accounting))
             return MonthView(
                 netPaise = summary.totals.netPaise,
                 categories = (
@@ -333,15 +407,50 @@ class ExpenseStore internal constructor(
                         limits.filterKeys { it in names && it !in summary.categories }
                             .map { (id, limit) -> CategoryTotal(id, names[id], 0, limit) }
                     ).sortedByDescending { it.netPaise },
-                entries = records.filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
-                    .sortedWith(compareByDescending<LocalTransactionEntity> { it.reportDate }.thenByDescending { it.createdAt })
-                    .map {
-                        ExpenseEntry(
-                            it.id, it.amountPaise, it.merchantLabel, it.categoryId, names[it.categoryId],
-                            it.reportDate, it.localVersion,
-                        )
-                    },
+                entries = entries(records.filter { YearMonth.from(it.reportDate) == month }, names),
+                refundsPaise = summary.totals.refundsPaise,
             )
         }
+
+        internal fun weekView(monday: LocalDate, records: List<LocalTransactionEntity>, names: Map<UUID, String>): WeekView {
+            val projected = records.map(::accounting)
+            fun spending(from: LocalDate, to: LocalDate) = Accounting.summarize(ledgerKey, from..to, projected)
+            val sunday = monday.plusDays(6)
+            val week = spending(monday, sunday)
+            return WeekView(
+                netPaise = week.totals.netPaise,
+                weekBeforePaise = spending(monday.minusDays(7), monday.minusDays(1)).totals.netPaise,
+                days = (0L..6L).map { monday.plusDays(it) }.map { DayTotal(it, spending(it, it).totals.netPaise) },
+                categories = week.categories.map { (id, totals) -> CategoryTotal(id, names[id], totals.netPaise) }
+                    .sortedByDescending { it.netPaise },
+                entries = entries(records.filter { it.reportDate in monday..sunday }, names),
+            )
+        }
+
+        internal fun matches(entry: ExpenseEntry, filter: EntryFilter): Boolean {
+            if (filter.categoryId != null && entry.categoryId != filter.categoryId) return false
+            if (filter.forWhom != null && !filter.forWhom.equals(entry.forWhom, ignoreCase = true)) return false
+            val amount = AmountInput.text(entry.amountPaise)
+            val texts = listOfNotNull(entry.note, entry.categoryName, entry.forWhom, "refund".takeIf { entry.refundOf != null })
+            return ManualEntry.cleanLabel(filter.words).orEmpty().split(' ').filter { it.isNotEmpty() }.all { word ->
+                texts.any { it.contains(word, ignoreCase = true) } || amount.startsWith(word.replace(",", "").removePrefix("₹"))
+            }
+        }
+
+        /** Newest first. */
+        private fun entries(records: List<LocalTransactionEntity>, names: Map<UUID, String>): List<ExpenseEntry> =
+            records.filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
+                .sortedWith(compareByDescending<LocalTransactionEntity> { it.reportDate }.thenByDescending { it.createdAt })
+                .map { entry(it, names) }
+
+        private fun entry(row: LocalTransactionEntity, names: Map<UUID, String>) = ExpenseEntry(
+            row.id, row.amountPaise, row.merchantLabel, row.categoryId, names[row.categoryId], row.reportDate,
+            row.localVersion, row.beneficiaryLabel, row.refundOfId,
+        )
+
+        private fun accounting(row: LocalTransactionEntity) = AccountingRecord(
+            id = row.id, ledger = ledgerKey, payerId = ledgerKey.id, kind = row.kind, amountPaise = row.amountPaise,
+            reportDate = row.reportDate, categoryId = row.categoryId, status = row.status, refundOfId = row.refundOfId,
+        )
     }
 }

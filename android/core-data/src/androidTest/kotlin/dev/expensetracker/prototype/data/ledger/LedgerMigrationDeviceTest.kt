@@ -71,7 +71,7 @@ class LedgerMigrationDeviceTest {
             LocalLedgerDatabase.open(context, subject).use {
                 val dao = it.database.ledger()
                 val now = Instant.parse("2026-12-26T09:30:00Z")
-                assertEquals(1, dao.editManual(typed, 5000, null, category, java.time.LocalDate.of(2026, 12, 24), 1, now))
+                assertEquals(1, dao.editManual(typed, 5000, null, category, null, java.time.LocalDate.of(2026, 12, 24), 1, now))
                 assertEquals(1, dao.deleteManual(typed, 2))
             }
         } finally {

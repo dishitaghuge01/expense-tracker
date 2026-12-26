@@ -68,4 +68,52 @@ class ManualEntryTest {
         assertEquals(10, rows.map { it.name.lowercase() }.toSet().size)
         assertEquals(10, rows.map { it.seedCode }.toSet().size)
     }
+
+    private val names = mapOf(groceries to "Groceries", transport to "Transport")
+    private val december = YearMonth.of(2026, 12)
+
+    @Test fun `a refund lowers the month it arrives in and not the month of its expense`() {
+        val bought = ManualEntry.create(100_000, groceries, "Mixer", LocalDate.of(2026, 11, 28), now, "Mum")
+        val back = ManualEntry.refund(bought, 40_000, day, now)
+        val view = ExpenseStore.monthView(december, listOf(bought, back), names)
+        assertEquals(-40_000L to 40_000L, view.netPaise to view.refundsPaise)
+        // The November expense is only there to check the refund, so it is not listed.
+        val listed = view.entries.single()
+        assertEquals(listOf(back.id, bought.id, "Mixer", "Mum", -40_000L),
+            listOf(listed.id, listed.refundOf, listed.note, listed.forWhom, listed.effectPaise))
+        assertEquals(100_000L, ExpenseStore.monthView(december.minusMonths(1), listOf(bought, back), names).netPaise)
+    }
+
+    @Test fun `a week runs Monday to Sunday across the new year`() {
+        val monday = LocalDate.of(2026, 12, 28)
+        val rows = listOf(
+            ManualEntry.create(5_000, groceries, "", monday.minusDays(1), now), ManualEntry.create(1_000, groceries, "", monday, now),
+            ManualEntry.create(2_000, transport, "", monday.plusDays(6), now), ManualEntry.create(9_000, groceries, "", monday.plusDays(7), now),
+        )
+        val week = ExpenseStore.weekView(monday, rows, names)
+        assertEquals(3_000L to 5_000L, week.netPaise to week.weekBeforePaise)
+        assertEquals(listOf(1_000L, 0L, 0L, 0L, 0L, 0L, 2_000L), week.days.map { it.netPaise })
+        assertEquals(LocalDate.of(2027, 1, 3), week.days.last().date)
+        assertEquals(listOf("Transport", "Groceries"), week.categories.map { it.name })
+        assertEquals(2, week.entries.size)
+    }
+
+    @Test fun `search needs every word and every chosen filter`() {
+        val row = ManualEntry.create(1_23_450, groceries, "Atta और दूध", day, now, "Mum")
+        val entry = ExpenseStore.monthView(december, listOf(row), names).entries.single()
+        fun found(words: String, category: UUID? = null, forWhom: String? = null) =
+            ExpenseStore.matches(entry, EntryFilter(words, category, forWhom))
+        for (words in listOf("", "  ", "atta", "दूध", "GROC", "mum atta", "1234", "₹1,234.50", "₹")) assertEquals(words, true, found(words))
+        for (words in listOf("rice", "atta rice", "234", "refund")) assertEquals(words, false, found(words))
+        assertEquals(listOf(true, false), listOf(found("atta", groceries, "mum"), found("atta", transport, "mum")))
+        assertEquals(false, found("atta", groceries, "Dad"))
+        assertEquals(true, ExpenseStore.matches(entry.copy(refundOf = UUID(0, 9)), EntryFilter("refund")))
+    }
+
+    @Test fun `who it was for follows the same privacy rule as notes`() {
+        assertEquals("SENSITIVE_LABEL", assertThrows(IllegalArgumentException::class.java) {
+            ManualEntry.create(100, groceries, "", day, now, "mum@bank")
+        }.message)
+        assertNull(ManualEntry.create(100, groceries, "", day, now, "  ").beneficiaryLabel)
+    }
 }
