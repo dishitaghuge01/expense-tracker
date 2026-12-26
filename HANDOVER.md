@@ -1,6 +1,6 @@
 # Session handover — read before resuming
 
-## 1. Current state and owner decisions (25 December 2026)
+## 1. Current state and owner decisions (26 December 2026)
 
 This section is current. Everything after it is the November record, kept for reference; where they differ, this wins.
 
@@ -9,11 +9,11 @@ This section is current. Everything after it is the November record, kept for re
 - v1 is **quick manual entry**, opened by a shortcut or gesture right after paying. SMS and notification reading are out of v1 and may return later only as a “tap to add” helper. The reasons are at the top of [prd.md](prd.md).
 - Gestures in general, not back tap alone: use whichever each phone maker offers, with the Quick Settings tile and widget as the dependable options.
 - Accounts, household sync and billing wait until two people have used quick entry for about two weeks.
-- Before the UI step, build what a Play launch needs from the personal app, one at a time: backup and restore (done), spreadsheet export (done), app lock (done), and the user's own categories.
+- Before the UI step, build what a Play launch needs from the personal app, one at a time: backup and restore (done), spreadsheet export (done), app lock (done), and the user's own categories (done). The UI step is next.
 - Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
 - Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
 
-**Built on branch `feat/quick-entry`** (app 0.7.0, version code 10)
+**Built on branch `feat/quick-entry`** (app 0.8.0, version code 11)
 
 - Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
@@ -23,9 +23,10 @@ This section is current. Everything after it is the November record, kept for re
 - Backup and restore: one file, locked with a password the user chooses, saved wherever Android's file picker can reach. Restoring replaces everything on the phone in one transaction, or changes nothing. Design in [buildplan.md](buildplan.md). No new permission.
 - Spreadsheet export: one month or all months as a CSV file with date, amount, category and note. It has no password, and the screen says so before saving.
 - App lock: the home screen needs a fingerprint or the phone's PIN, pattern or password, on a fresh start and after a minute away. On by default if the phone has a screen lock. Quick entry stays open. Adds the silent `USE_BIOMETRIC` permission. It guards the screen, not the database key.
+- Own categories: add, rename, hide and bring back, never delete. Expenses keep a hidden category. Its limit stops until it is back. One used by a repeating expense cannot be hidden. No schema change. Names are unique including hidden ones.
 - SMS permissions, the permission check and the fictional demo were removed.
 
-**Verified on Windows:** 104 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.7.0 code. Room schemas 1 to 3 and dependency locks are unchanged; 4 is new. The amount/date edit rule was also checked against plain SQLite.
+**Verified on Windows:** 107 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.8.0 code. Room schemas 1 to 3 and dependency locks are unchanged; 4 is new. The amount/date edit rule was also checked against plain SQLite.
 
 **Verified on the vivo (Android 16), 25 December:** app 0.1.0 installs and starts. All 38 Android storage tests passed at source `2e692a9`, including the two new ones and the changed migration test. See [the device record](ops/release/device-storage-verification.md) for the method; this phone freezes background test processes after about 10 seconds, so tests run one at a time.
 
@@ -45,6 +46,8 @@ This section is current. Everything after it is the November record, kept for re
 
 **App lock on the vivo, 26 December:** all 51 Android storage tests passed again. Seen working in the app, with the owner unlocking: the prompt on a fresh start; no amount, note or category readable while locked; no repeated prompt after Cancel; adding an expense from the locked screen; no prompt after 15 seconds away; locking during more than a minute in the file picker, with the file still saved and its message shown after unlocking; turning the lock off asks again, and Cancel leaves it on. Test entries and files were removed and the lock left on. Phone tests of the home screen now need the owner to unlock it. Not tried: a phone without a screen lock, Android 10, and rotation while the prompt is open.
 
+**Own categories on the vivo, 26 December:** all 54 Android storage tests passed, three of them new: hiding with a limit and a past expense, own and renamed categories after a restart, and refusing to hide one that repeats or is the last. The backup test now also carries an added, a renamed and a hidden category to another store. Seen working in the app: an empty and a taken name refused; using a new category in quick entry; renaming it, with its past expense following; hiding it, so quick entry no longer offers it while its past expense could still be corrected in it; bringing it back. One problem was fixed: an open section closed by itself when a new category total appeared above it. The owner's data was put back afterwards. Only covered by the storage tests, not tried on the screen: hiding a category that has a limit or a repeating expense.
+
 **Reminder confirmed on the vivo:** on 25 December it arrived by itself at 21:00:52, with the screen off since 20:57 and the app closed since 16:51, and scheduled the next one. **Still to confirm:** the next day, and after a restart.
 
 **Not verified on a phone:** large text, a screen reader and rotation.
@@ -56,7 +59,7 @@ This section is current. Everything after it is the November record, kept for re
 **Next**
 
 1. Confirm the evening reminder comes again the next day and after a restart (above).
-2. The user's own categories, agreed with the owner first. Then the UI design step. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
+2. The UI design step, once the owner says go. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
 3. Start two weeks of real use by two people.
 
 The vivo may now hold the owner's real expenses. Install updates over the top and never clear its data.
