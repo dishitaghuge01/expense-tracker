@@ -45,6 +45,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 13. In the backup section, make a backup and save it to Downloads and to a cloud folder. Add another expense, then restore: a wrong password is refused, the warning counts what will be deleted, and only the backed-up expenses remain. Use made-up expenses only.
 14. Export a month and then all months to Downloads. The warning about having no password comes first. Open the file in a spreadsheet app: the amounts add up to the total in the app, and ₹ and Indian-language notes are readable. Delete the files afterwards.
 15. On a phone with a screen lock, close and reopen the app: it asks for a fingerprint or PIN. Cancel, and only the locked screen shows. “Add expense” still works from the tile, widget and locked screen. Unlock, leave for under a minute and return: no prompt. Leave for over a minute: locked again. Turning the lock off asks once more.
-16. Check large text, a screen reader and rotation while typing.
+16. Open “Categories”. Add one and use it, rename one and see past expenses follow, hide one and see its past expenses keep it, then bring it back. A category with a repeating expense refuses to hide.
+17. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.

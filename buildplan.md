@@ -21,6 +21,8 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 
 - **App lock.** Android's own `BiometricPrompt` with a fingerprint (or other strong biometric) or the phone's PIN, pattern or password. The platform class is used instead of AndroidX Biometric, which would add a library and require fragments. On by default when the phone has a screen lock, unavailable otherwise. It covers `MainActivity`: locked on a fresh start and after 60 seconds out of sight (`LockRule`). `QuickAddActivity` stays open because it shows no past expenses. Backup and export work continues behind the lock, with its dialogs held back. It guards the screen, not the database: that key must stay usable for quick entry and limit alerts. Turning it off asks again.
 
+- **Own categories.** Add, rename, hide and bring back; no deleting. Hiding sets the existing `archivedAt`, so there is no schema change. Expenses keep a hidden category and can still be corrected in it. Its limit is not shown and gives no alerts until it is back. A category used by a repeating expense, or the last visible one, cannot be hidden. Names are up to 30 characters and unique without regard to case, hidden ones included, so bringing one back never clashes. The restore warning counts category changes.
+
 **Out of v1, kept for a possible SMS helper:** the alert pipeline, SMS receiver, notification listener, history scan, bank parsers, coverage screens and Play SMS declaration. `CaptureAccess`, `capture_observation`, `coverage_check` and the capture settings stay in the code unused.
 
 **Order of work**
@@ -39,6 +41,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2d. Backup and restore | As described above. | A ledger moves to an install with a different key; every refused file leaves the phone unchanged. Built 25 December. |
 | 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
 | 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
+| 2g. Own categories | As described above. | Hiding or renaming never changes an amount, a total or an expense's category, and both survive a backup and restore. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ## 1. System layout and environments
