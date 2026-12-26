@@ -40,9 +40,9 @@ This section is current. Everything after it is the November record, kept for re
 
 **Backup on the vivo:** all 50 Android storage tests passed, seven of them new: moving a ledger to a store with a different key, updating an open screen, short and wrong passwords, a version 3 backup, and refusing an impossible amount or a broken link without changing anything. That last one found a real fault: a commit refused for a broken link left the database stuck in a transaction, so links are now checked before the commit. Seen working in the app: mismatched passwords refused; saving to Downloads, also after Android closed the app behind the file picker; a wrong file, a cut-short copy and a wrong password each explained; restoring onto an empty app with a new key; the warning and replacement when the phone already has expenses. Opening a backup takes about two seconds because the password is stretched on purpose. All test data and files were removed. Not tried: Google Drive or another cloud provider, a second physical phone, and thousands of expenses.
 
-**Export on the vivo:** all 51 Android storage tests passed. In an earlier run one backup test did not finish. Android's event log shows `am_app_frozen` from vivo's `fast_freezer` two seconds after that test started, just after the screen went off; the same test then passed 26 times in a row. **Run the phone tests with the screen on.** **Not done yet:** trying the export screen on the phone. The app there is already 0.6.0, and a safety copy of its data is in the app's own `no_backup/before_export`; put it back after testing, then delete it.
+**Export on the vivo:** all 51 Android storage tests passed. In an earlier run one backup test did not finish. Android's event log shows `am_app_frozen` from vivo's `fast_freezer` two seconds after that test started, just after the screen went off; the same test then passed 26 times in a row. **Run the phone tests with the screen on.** Seen working in the app on 26 December: nothing to export; the warning and the month list; one month and all months saved to Downloads, also after Android closed the app behind the file picker; amounts adding up to the total on the screen. Excel read the dates and amounts as real values, showed a Hindi note, ₹ and an emoji correctly, and did not run a note starting with `=`. Its date column shows `####` until widened. Test entries and files were removed. Not tried: Google Sheets.
 
-**Reminder, still to confirm:** it arrives by itself with the screen off, which was only seen to run as the owner woke the phone. It is on for 21:00, so ask the owner whether it came, and whether it came again the next day and after a restart.
+**Reminder confirmed on the vivo:** on 25 December it arrived by itself at 21:00:52, with the screen off since 20:57 and the app closed since 16:51, and scheduled the next one. **Still to confirm:** the next day, and after a restart.
 
 **Not verified on a phone:** large text, a screen reader and rotation.
 
@@ -52,7 +52,7 @@ This section is current. Everything after it is the November record, kept for re
 
 **Next**
 
-1. Confirm the evening reminder arrives by itself (above).
+1. Confirm the evening reminder comes again the next day and after a restart (above).
 2. App lock and the user's own categories, each agreed with the owner first. Then the UI design step. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
 3. Start two weeks of real use by two people.
 
