@@ -13,7 +13,7 @@ This section is current. Everything after it is the November record, kept for re
 - Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
 - Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
 
-**Built on branch `feat/quick-entry`** (app 0.8.0, version code 11)
+**In `main`** since 26 December through pull request 1 (app 0.8.0, version code 11). UI work is on branch `feat/ui-design`.
 
 - Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
@@ -59,7 +59,7 @@ This section is current. Everything after it is the November record, kept for re
 **Next**
 
 1. Confirm the evening reminder comes again the next day and after a restart (above).
-2. The UI design step, once the owner says go. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
+2. The UI design step, started 26 December. Three directions are in [design/README.md](design/README.md), waiting for the owner's choice. Change no app screens before that. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
 3. Start two weeks of real use by two people.
 
 The vivo may now hold the owner's real expenses. Install updates over the top and never clear its data.
