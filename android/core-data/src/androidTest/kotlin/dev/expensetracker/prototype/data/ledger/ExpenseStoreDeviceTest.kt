@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +48,66 @@ class ExpenseStoreDeviceTest {
     private suspend fun ExpenseStore.id(name: String) = categories().single { it.name == name }.id
     private suspend fun ExpenseStore.limits(month: YearMonth) =
         observeMonth(month).first().categories.filter { it.limitPaise != null }.associate { it.name to it.limitPaise }
+
+    private fun refusal(action: suspend () -> Unit) =
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { action() } }.message
+
+    @Test fun hidingACategoryKeepsItsExpensesAndStopsItsLimitUntilItIsBack() = withStore { store ->
+        val december = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 25)
+        val shopping = store.id("Shopping")
+        store.setLimit(shopping, 100_000)
+        store.add(50_000, shopping, "", today)
+        store.hideCategory(shopping)
+        val hidden = store.observeMonth(december).first()
+        assertEquals("Shopping", hidden.entries.single().categoryName)
+        assertEquals("Shopping" to null, hidden.categories.single().let { it.name to it.limitPaise })
+        assertTrue(store.categories().none { it.id == shopping } && store.observeLimits().first().none { it.categoryId == shopping })
+        // Correcting the old expense may keep its category, even past the paused limit.
+        assertEquals(1, store.observeChoices(keep = shopping).first().count { it.id == shopping })
+        assertTrue(store.edit(hidden.entries.single(), 90_000, shopping, "", today))
+        assertTrue(store.takeBudgetAlerts().isEmpty())
+        assertTrue(store.exportCsv(december).contains("Shopping"))
+        store.bringBackCategory(shopping)
+        assertEquals(mapOf("Shopping" to 100_000L), store.limits(december))
+        assertEquals(listOf(shopping to 80), store.takeBudgetAlerts().map { it.categoryId to it.threshold })
+    }
+
+    @Test fun ownAndRenamedCategoriesWorkEverywhereAndSurviveRestart() = withStore { store ->
+        val today = LocalDate.of(2026, 12, 25)
+        store.addCategory("  Pets ")
+        assertEquals(listOf("Pets", "Other"), store.categories().map { it.name }.takeLast(2))
+        val groceries = store.id("Groceries")
+        store.add(1_000, groceries, "", today)
+        store.renameCategory(groceries, "किराना")
+        assertEquals("किराना", store.observeMonth(YearMonth.of(2026, 12)).first().entries.single().categoryName)
+        // The old name is free again, and the two are never mixed up.
+        store.addCategory("Groceries")
+        store.setLimit(store.id("Groceries"), 100)
+        assertTrue(store.takeBudgetAlerts().isEmpty())
+        store.close()
+        assertEquals(12, store.categories().size)
+        assertEquals(LedgerContents(expenses = 1, repeating = 0, limits = 1, categories = 3), store.contents())
+    }
+
+    @Test fun categoriesInUseByARepeatingExpenseOrTheLastOneCannotBeHidden() = withStore { store ->
+        val housing = store.id("Housing")
+        store.addRepeating(2_500_000, housing, "Synthetic rent", 5)
+        assertEquals("CATEGORY_REPEATS", refusal { store.hideCategory(housing) })
+        val rent = store.observeRepeating().first().single()
+        val other = store.id("Other")
+        assertTrue(store.editRepeating(rent, rent.amountPaise, other, "Synthetic rent", 5))
+        store.hideCategory(housing)
+        assertEquals("CATEGORY_UNAVAILABLE", refusal { store.addRepeating(100, housing, "", 5) })
+        val moved = store.observeRepeating().first().single()
+        assertEquals("CATEGORY_UNAVAILABLE", refusal { store.editRepeating(moved, 100, housing, "", 5) })
+        assertEquals("CATEGORY_NAME_HIDDEN", refusal { store.addCategory("housing") })
+        assertEquals("CATEGORY_NAME_USED", refusal { store.renameCategory(other, "TRANSPORT") })
+        store.renameCategory(other, "OTHER")
+        assertTrue(store.deleteRepeating(store.observeRepeating().first().single()))
+        store.categories().dropLast(1).forEach { store.hideCategory(it.id) }
+        assertEquals("LAST_CATEGORY", refusal { store.hideCategory(store.categories().single().id) })
+    }
 
     @Test fun limitCarriesForwardUntilChangedAndLeavesEarlierMonthsAlone() = withStore { store ->
         val groceries = store.id("Groceries")

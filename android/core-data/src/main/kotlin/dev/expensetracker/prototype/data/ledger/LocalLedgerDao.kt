@@ -28,7 +28,10 @@ abstract class LocalLedgerDao {
     @Query("SELECT * FROM personal_category WHERE archivedAt IS NULL ORDER BY name COLLATE NOCASE, id")
     abstract fun observeActiveCategories(): Flow<List<PersonalCategoryEntity>>
 
-    /** Archived ones too, because old expenses keep their category. */
+    /** Hidden ones too, because old expenses keep their category. */
+    @Query("SELECT * FROM personal_category ORDER BY name COLLATE NOCASE, id")
+    abstract fun observeCategories(): Flow<List<PersonalCategoryEntity>>
+
     @Query("SELECT * FROM personal_category")
     abstract suspend fun allCategories(): List<PersonalCategoryEntity>
 
@@ -46,13 +49,43 @@ abstract class LocalLedgerDao {
     @Query("UPDATE personal_category SET archivedAt = :at WHERE id = :id AND archivedAt IS NULL")
     abstract suspend fun archiveCategory(id: UUID, at: Instant): Int
 
+    @Query("UPDATE personal_category SET archivedAt = NULL WHERE id = :id")
+    abstract suspend fun restoreCategory(id: UUID): Int
+
+    @Query("SELECT COUNT(*) FROM repeating_entry WHERE categoryId = :id")
+    protected abstract suspend fun repeatingIn(id: UUID): Int
+
+    @Transaction
+    open suspend fun addNamedCategory(category: PersonalCategoryEntity) {
+        CategoryName.requireFree(category.name, allCategories())
+        insertCategory(category)
+    }
+
+    @Transaction
+    open suspend fun giveCategoryName(id: UUID, name: String): Int {
+        CategoryName.requireFree(name, allCategories().filter { it.id != id })
+        return renameCategory(id, name)
+    }
+
+    /** Past expenses and limits keep pointing to it. Something must be left to choose, and nothing may repeat into it. */
+    @Transaction
+    open suspend fun hideCategory(id: UUID, at: Instant): Int {
+        require(repeatingIn(id) == 0) { "CATEGORY_REPEATS" }
+        require(allCategories().any { it.id != id && it.archivedAt == null }) { "LAST_CATEGORY" }
+        return archiveCategory(id, at)
+    }
+
+    private suspend fun requireVisible(categoryId: UUID) {
+        val category = category(categoryId)
+        require(category != null && category.archivedAt == null) { "CATEGORY_UNAVAILABLE" }
+    }
+
     @Upsert
     protected abstract suspend fun upsertBudgetRow(budget: PersonalBudgetEntity)
 
     @Transaction
     open suspend fun setBudget(budget: PersonalBudgetEntity) {
-        val category = category(budget.categoryId)
-        require(category != null && category.archivedAt == null) { "CATEGORY_UNAVAILABLE" }
+        requireVisible(budget.categoryId)
         upsertBudgetRow(budget)
     }
 
@@ -127,7 +160,13 @@ abstract class LocalLedgerDao {
     abstract fun observeRepeating(): Flow<List<RepeatingEntryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    abstract suspend fun insertRepeating(entry: RepeatingEntryEntity)
+    protected abstract suspend fun insertRepeatingRow(entry: RepeatingEntryEntity)
+
+    @Transaction
+    open suspend fun insertRepeating(entry: RepeatingEntryEntity) {
+        requireVisible(entry.categoryId)
+        insertRepeatingRow(entry)
+    }
 
     @Query("""UPDATE repeating_entry SET amountPaise = :amountPaise, label = :label, categoryId = :categoryId,
         dayOfMonth = :day, localVersion = localVersion + 1, updatedAt = :at
@@ -136,12 +175,14 @@ abstract class LocalLedgerDao {
         id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
     ): Int
 
-    suspend fun editRepeating(
+    @Transaction
+    open suspend fun editRepeating(
         id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
     ): Int {
         Inr.requireAmount(amountPaise)
         label?.let { requireLabel(it, 80) }
         MonthlyDue.requireDay(day)
+        requireVisible(categoryId)
         return editRepeatingRow(id, amountPaise, label, categoryId, day, expectedVersion, at)
     }
 

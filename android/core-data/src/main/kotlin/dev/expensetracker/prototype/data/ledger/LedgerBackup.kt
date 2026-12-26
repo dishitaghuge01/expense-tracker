@@ -14,8 +14,9 @@ import java.io.InputStream
 import java.text.Normalizer
 import java.time.Instant
 
-data class LedgerContents(val expenses: Int, val repeating: Int, val limits: Int) {
-    val isEmpty get() = expenses == 0 && repeating == 0 && limits == 0
+/** [categories] counts the ones added, renamed or hidden by the user. */
+data class LedgerContents(val expenses: Int, val repeating: Int, val limits: Int, val categories: Int) {
+    val isEmpty get() = expenses == 0 && repeating == 0 && limits == 0 && categories == 0
 }
 
 /**
@@ -62,8 +63,20 @@ internal object LedgerBackup {
         }
         return LedgerContents(
             expenses = count("*) FROM local_transaction"), repeating = count("*) FROM repeating_entry"),
-            limits = count("DISTINCT categoryId) FROM personal_budget"),
+            limits = count("DISTINCT categoryId) FROM personal_budget"), categories = changedCategories(ledger),
         )
+    }
+
+    private fun changedCategories(ledger: LocalLedgerDatabase): Int {
+        val original = ExpenseStore.BASE_CATEGORIES.toMap()
+        return ledger.openHelper.readableDatabase.query("SELECT seedCode, name, archivedAt FROM personal_category").use { rows ->
+            var changed = 0
+            while (rows.moveToNext()) {
+                val asInstalled = rows.isNull(2) && !rows.isNull(0) && original[rows.getString(0)] == rows.getString(1)
+                if (!asInstalled) changed++
+            }
+            changed
+        }
     }
 
     /** Replaces everything in [ledger], or changes nothing if any row is refused. */

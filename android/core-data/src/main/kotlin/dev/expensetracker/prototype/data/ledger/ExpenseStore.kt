@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,7 +38,8 @@ data class RepeatingExpense(
     val id: UUID, val amountPaise: Long, val note: String?, val categoryId: UUID, val categoryName: String?,
     val dayOfMonth: Int, val nextDue: LocalDate, val version: Long,
 )
-data class CategoryTotal(val name: String?, val netPaise: Long, val limitPaise: Long? = null)
+data class CategoryTotal(val categoryId: UUID?, val name: String?, val netPaise: Long, val limitPaise: Long? = null)
+data class Category(val id: UUID, val name: String, val hidden: Boolean)
 data class CategoryLimit(val categoryId: UUID, val name: String, val limitPaise: Long?)
 data class BudgetAlert(val categoryId: UUID, val name: String, val threshold: Int)
 data class ExportMonth(val month: YearMonth, val expenses: Int)
@@ -74,18 +76,45 @@ class ExpenseStore internal constructor(
 
     fun today(): LocalDate = ReportingDates.today(clock)
 
-    /** Most used in the last 90 days first, so the usual choice stays under the thumb. */
-    suspend fun categories(): List<CategoryChoice> {
+    /**
+     * Most used in the last 90 days first, so the usual choice stays under the thumb.
+     * The order is fixed while a form is open. [keep] stays on offer even if hidden, so an old expense can be corrected.
+     */
+    fun observeChoices(keep: UUID? = null): Flow<List<CategoryChoice>> = flow {
         val dao = ledger()
         val today = today()
         val uses = dao.observeTransactions(today.minusDays(90), today).first().groupingBy { it.categoryId }.eachCount()
-        val seedOrder = BASE_CATEGORIES.map { it.first }
-        return dao.observeActiveCategories().first()
-            .sortedWith(
-                compareByDescending<PersonalCategoryEntity> { uses[it.id] ?: 0 }
-                    .thenBy { category -> seedOrder.indexOf(category.seedCode).let { if (it < 0) seedOrder.size else it } },
-            )
-            .map { CategoryChoice(it.id, it.name) }
+        emitAll(
+            dao.observeCategories().map { all ->
+                all.filter { it.archivedAt == null || it.id == keep }
+                    .sortedWith(compareByDescending<PersonalCategoryEntity> { uses[it.id] ?: 0 }.thenBy { usualPlace(it.seedCode) })
+                    .map { CategoryChoice(it.id, it.name) }
+            },
+        )
+    }
+
+    suspend fun categories(): List<CategoryChoice> = observeChoices().first()
+
+    /** Everything the user can manage, by name. */
+    fun observeCategories(): Flow<List<Category>> = flow {
+        emitAll(ledger().observeCategories().map { all -> all.map { Category(it.id, it.name, hidden = it.archivedAt != null) } })
+    }
+
+    suspend fun addCategory(name: String) =
+        ledger().addNamedCategory(PersonalCategoryEntity(UUID.randomUUID(), seedCode = null, name = CategoryName.clean(name)))
+
+    /** Past expenses show the new name as well. */
+    suspend fun renameCategory(id: UUID, name: String) {
+        ledger().giveCategoryName(id, CategoryName.clean(name))
+    }
+
+    /** It is no longer offered and its limit stops, but its expenses stay. */
+    suspend fun hideCategory(id: UUID) {
+        ledger().hideCategory(id, clock.instant())
+    }
+
+    suspend fun bringBackCategory(id: UUID) {
+        ledger().restoreCategory(id)
     }
 
     /** Returns the new entry's ID; its version is 1 until edited. */
@@ -113,12 +142,13 @@ class ExpenseStore internal constructor(
         val dao = ledger()
         emitAll(
             combine(
-                dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeActiveCategories(),
+                dao.observeTransactions(month.atDay(1), month.atEndOfMonth()), dao.observeCategories(),
                 dao.observeBudgetsInForce(month),
             ) { records, categories, budgets ->
+                val hidden = categories.filter { it.archivedAt != null }.map { it.id }.toSet()
                 monthView(
                     month, records, categories.associate { it.id to it.name },
-                    budgets.associate { it.categoryId to it.limitPaise },
+                    budgets.filter { it.categoryId !in hidden }.associate { it.categoryId to it.limitPaise },
                 )
             },
         )
@@ -154,7 +184,7 @@ class ExpenseStore internal constructor(
             if (only != null && budget.categoryId != only) return@mapNotNull null
             val name = database.ledger().category(budget.categoryId)?.takeIf { it.archivedAt == null }?.name
                 ?: return@mapNotNull null
-            val spent = view.categories.first { it.name == name }.netPaise
+            val spent = view.categories.first { it.categoryId == budget.categoryId }.netPaise
             BudgetThresholds.reached(budget.limitPaise, spent).filter {
                 database.preferences().tryRecordBudgetAlert(
                     BudgetAlertEntity(ledgerKey, budget.categoryId, month, it, clock.instant()),
@@ -210,7 +240,7 @@ class ExpenseStore internal constructor(
     fun observeRepeating(): Flow<List<RepeatingExpense>> = flow {
         val dao = ledger()
         emitAll(
-            combine(dao.observeRepeating(), dao.observeActiveCategories()) { entries, categories ->
+            combine(dao.observeRepeating(), dao.observeCategories()) { entries, categories ->
                 val names = categories.associate { it.id to it.name }
                 entries.map {
                     RepeatingExpense(
@@ -275,6 +305,16 @@ class ExpenseStore internal constructor(
             "other" to "Other",
         )
 
+        /** The user's own categories come after the built-in ones, but before "Other". */
+        private fun usualPlace(seedCode: String?): Int {
+            val place = BASE_CATEGORIES.indexOfFirst { it.first == seedCode }
+            return when {
+                seedCode == BASE_CATEGORIES.last().first -> BASE_CATEGORIES.size
+                place < 0 -> BASE_CATEGORIES.lastIndex
+                else -> place
+            }
+        }
+
         internal fun monthView(
             month: YearMonth, records: List<LocalTransactionEntity>, names: Map<UUID, String>,
             limits: Map<UUID, Long> = emptyMap(),
@@ -288,10 +328,10 @@ class ExpenseStore internal constructor(
             return MonthView(
                 netPaise = summary.totals.netPaise,
                 categories = (
-                    summary.categories.map { (id, totals) -> CategoryTotal(names[id], totals.netPaise, limits[id]) } +
+                    summary.categories.map { (id, totals) -> CategoryTotal(id, names[id], totals.netPaise, limits[id]) } +
                         // A limit with nothing spent yet still shows what is left.
                         limits.filterKeys { it in names && it !in summary.categories }
-                            .map { (id, limit) -> CategoryTotal(names[id], 0, limit) }
+                            .map { (id, limit) -> CategoryTotal(id, names[id], 0, limit) }
                     ).sortedByDescending { it.netPaise },
                 entries = records.filter { it.status == TransactionStatus.CONFIRMED && it.reasonCode == MANUAL_ENTRY }
                     .sortedWith(compareByDescending<LocalTransactionEntity> { it.reportDate }.thenByDescending { it.createdAt })

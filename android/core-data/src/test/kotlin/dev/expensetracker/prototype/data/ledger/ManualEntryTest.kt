@@ -46,7 +46,7 @@ class ManualEntryTest {
             mapOf(groceries to "Groceries", transport to "Transport"),
         )
         assertEquals(35_000L, view.netPaise)
-        assertEquals(listOf(CategoryTotal("Transport", 20_000), CategoryTotal("Groceries", 15_000)), view.categories)
+        assertEquals(listOf(CategoryTotal(transport, "Transport", 20_000), CategoryTotal(groceries, "Groceries", 15_000)), view.categories)
         assertEquals(listOf(latest.id, first.id, older.id), view.entries.map { it.id })
     }
 
@@ -57,7 +57,8 @@ class ManualEntryTest {
             limits = mapOf(groceries to 40_000L, transport to 20_000L, UUID(0, 9) to 1_000L),
         )
         assertEquals(
-            listOf(CategoryTotal("Groceries", 45_000, 40_000), CategoryTotal("Transport", 0, 20_000)), view.categories,
+            listOf(CategoryTotal(groceries, "Groceries", 45_000, 40_000), CategoryTotal(transport, "Transport", 0, 20_000)),
+            view.categories,
         )
         assertEquals(45_000L, view.netPaise)
     }

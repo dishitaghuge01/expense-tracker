@@ -50,7 +50,7 @@ class LedgerBackupDeviceTest {
         suspend fun month() = store.observeMonth(december).first()
         suspend fun everything() = listOf(
             month(), store.observeMonth(december.minusMonths(1)).first(), store.observeRepeating().first(),
-            store.observeLimits().first(), store.contents(),
+            store.observeLimits().first(), store.contents(), store.observeCategories().first(),
         )
         suspend fun fill() {
             store.setLimit(id("Groceries"), 15_000)
@@ -59,6 +59,9 @@ class LedgerBackupDeviceTest {
             val shown = month().entries.single { it.id == corrected }
             assertTrue(store.edit(shown, 9_900, id("Shopping"), "Corrected", today.minusDays(30)))
             store.addRepeating(2_500_000, id("Housing"), "Synthetic rent", 31)
+            store.addCategory("Synthetic pets")
+            store.renameCategory(id("Eating out"), "Synthetic cafés")
+            store.hideCategory(id("Shopping"))
             assertEquals(listOf(80), store.takeBudgetAlerts().map { it.threshold })
         }
     }
@@ -105,7 +108,7 @@ class LedgerBackupDeviceTest {
         assertEquals(listOf("backup"), backup.parentFile!!.list()!!.toList())
 
         assertEquals(now, backup.inputStream().use { new.store.readBackup(it, copy) })
-        assertEquals(LedgerContents(expenses = 2, repeating = 1, limits = 1), new.store.backupContents(copy, password))
+        assertEquals(LedgerContents(expenses = 2, repeating = 1, limits = 1, categories = 3), new.store.backupContents(copy, password))
         new.store.restoreBackup(copy, password)
         assertEquals(expected, new.everything())
         assertTrue("The alert already given is not given again", new.store.takeBudgetAlerts().isEmpty())
@@ -190,7 +193,7 @@ class LedgerBackupDeviceTest {
         backup.outputStream().use { BackupFile.write(old, 3, now, it) }
         backup.inputStream().use { new.store.readBackup(it, copy) }
         new.store.restoreBackup(copy, password)
-        assertEquals(LedgerContents(expenses = 1, repeating = 0, limits = 0), new.store.contents())
+        assertEquals(LedgerContents(expenses = 1, repeating = 0, limits = 0, categories = 0), new.store.contents())
         assertEquals(listOf("Housing" to 4550L), new.month().categories.map { it.name to it.netPaise })
     }
 }
