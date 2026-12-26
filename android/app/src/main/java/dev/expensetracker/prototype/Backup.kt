@@ -66,6 +66,7 @@ private fun dateOf(moment: Instant): LocalDate = ReportingDates.today(Clock.fixe
 private fun describe(contents: LedgerContents): String {
     val parts = listOf(
         contents.expenses to "expense", contents.repeating to "repeating expense", contents.limits to "monthly limit",
+        contents.categories to "category change",
     ).filter { it.first > 0 }.map { (number, name) -> "$number $name${if (number == 1) "" else "s"}" }
     return if (parts.size < 2) parts.firstOrNull() ?: "no expenses" else parts.dropLast(1).joinToString() + " and " + parts.last()
 }

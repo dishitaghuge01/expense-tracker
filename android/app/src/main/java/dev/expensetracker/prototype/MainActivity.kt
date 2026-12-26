@@ -259,6 +259,7 @@ private fun HomeScreen(
                 if (showShortcuts) ShortcutHelp(offerTile)
                 RepeatingList(repeating)
                 LimitList(onLimitSet)
+                CategoryList()
                 BackupSection(backup, today)
                 TextButton(onClick = { export(month) }) { Text("Export to a spreadsheet") }
                 settings()

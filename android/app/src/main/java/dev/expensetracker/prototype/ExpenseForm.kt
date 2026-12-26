@@ -84,7 +84,7 @@ fun ExpenseForm(
         // In a dialog the keyboard would cover the note, date and buttons.
         if (openKeyboard) focus.requestFocus()
         try {
-            categories = store.categories()
+            store.observeChoices(keep = start?.categoryId).collect { categories = it }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
