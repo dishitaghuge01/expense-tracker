@@ -1,6 +1,78 @@
 # Session handover — read before resuming
 
-## 1. Current owner instructions and resumed work
+## 1. Current state and owner decisions (26 December 2026)
+
+This section is current. Everything after it is the November record, kept for reference; where they differ, this wins.
+
+**Owner decisions**
+
+- v1 is **quick manual entry**, opened by a shortcut or gesture right after paying. SMS and notification reading are out of v1 and may return later only as a “tap to add” helper. The reasons are at the top of [prd.md](prd.md).
+- Gestures in general, not back tap alone: use whichever each phone maker offers, with the Quick Settings tile and widget as the dependable options.
+- Accounts, household sync and billing wait until two people have used quick entry for about two weeks.
+- Before the UI step, build what a Play launch needs from the personal app, one at a time: backup and restore (done), spreadsheet export (done), app lock (done), and the user's own categories (done). The UI step is next.
+- Development moved from Arch to Windows, with dual boot. Either can continue from this file. Push before switching.
+- Test phone is now a vivo T3 Pro 5G (V2404). The Redmi results below do not carry over to it.
+
+**Built on branch `feat/quick-entry`** (app 0.8.0, version code 11)
+
+- Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
+- Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
+- Optional evening reminder, off by default. It needs two of the app's three permissions: notifications, asked for when it is turned on, and running after a restart.
+- Repeating expenses: amount, category, note and day of the month. When one is due the home screen offers Add, Change or Skip, and the quick-entry box shows a “1 due” link. Nothing is added without a tap. Room schema 4 adds only the `repeating_entry` table.
+- Monthly limits: one per category, in force from the month it is set until it is changed or removed. The home screen shows spent and left, or how far over. One notification at 80% and one at 100% per category and month, naming the category but no amount. Unspent money does not carry over. No schema change: this uses the existing `personal_budget` and `budget_alerts` tables.
+- Backup and restore: one file, locked with a password the user chooses, saved wherever Android's file picker can reach. Restoring replaces everything on the phone in one transaction, or changes nothing. Design in [buildplan.md](buildplan.md). No new permission.
+- Spreadsheet export: one month or all months as a CSV file with date, amount, category and note. It has no password, and the screen says so before saving.
+- App lock: the home screen needs a fingerprint or the phone's PIN, pattern or password, on a fresh start and after a minute away. On by default if the phone has a screen lock. Quick entry stays open. Adds the silent `USE_BIOMETRIC` permission. It guards the screen, not the database key.
+- Own categories: add, rename, hide and bring back, never delete. Expenses keep a hidden category. Its limit stops until it is back. One used by a repeating expense cannot be hidden. No schema change. Names are unique including hidden ones.
+- SMS permissions, the permission check and the fictional demo were removed.
+
+**Verified on Windows:** 107 JVM tests, lint, debug and unsigned release APK/AAB builds, compilation of the Android tests, and both static checks pass on the 0.8.0 code. Room schemas 1 to 3 and dependency locks are unchanged; 4 is new. The amount/date edit rule was also checked against plain SQLite.
+
+**Verified on the vivo (Android 16), 25 December:** app 0.1.0 installs and starts. All 38 Android storage tests passed at source `2e692a9`, including the two new ones and the changed migration test. See [the device record](ops/release/device-storage-verification.md) for the method; this phone freezes background test processes after about 10 seconds, so tests run one at a time.
+
+**Raw database key:** the random key now goes to SQLCipher in raw form, skipping a slow password-stretching step on every connection. All 38 Android tests passed again with it, in 55 seconds instead of 126. Databases made by earlier 0.1.0 builds cannot be opened by it. With the owner's agreement the vivo's data was cleared and it now runs this build.
+
+**Seen working on the vivo:** quick add opens in about 0.8 seconds from a cold start with the keyboard and all ten categories; empty amount refused; save, automatic close and undo; edit of amount, category and date; delete; entries kept through an app update; the Quick Settings button, added from the app's own set-up section and opened through the system's tile command. Two problems found there were fixed: the category buttons moved when a message appeared, and the keyboard covered the date and Delete buttons while editing.
+
+**Confirmed by the owner on the vivo:** the widget, the Quick action gesture and opening the tile from the lock screen.
+
+**Evening reminder on the vivo:** turning it on asked for permission, the notification appeared when its job was run early by command, and tapping it opened quick entry and cleared it. The first version used an alarm. The phone froze the closed app after about 12 seconds and deleted the alarm, so nothing arrived. The system job that replaced it was still there after the freeze. **Repeating expenses on the vivo:** all 40 Android storage tests passed with schema 4, including upgrading a version 3 database holding typed expenses, and confirming or skipping each month only once. The app was then updated from 0.2.0 to 0.3.0 with an expense in it, which came through unchanged. Seen working there: an invalid day refused; the due card with Add, Change and Skip; a double tap on Add saving once; the “1 due” link; editing the day; deleting a repeating expense without losing its past expenses. All test entries were removed.
+
+**Monthly limits on the vivo:** all 43 Android storage tests passed, three of them new: carrying a limit forward, giving each alert once a month, and staying quiet about a limit already passed when it is set. Seen working in the app: setting, raising and removing a limit; no alert below 80% or for an undone expense; one alert at 80%, replaced by one at 100%, and no repeat; tapping an alert opens the app; the month before is unaffected. Alerts wait five seconds after saving, so Undo comes first. One problem was fixed: reopening a limit put the cursor before the old number, so new digits were added to it. The test entries were removed by putting back a copy of the data taken beforehand, because alert records outlast deleted expenses. Not tried: the permission prompt when a limit is set with notifications off.
+
+**Backup on the vivo:** all 50 Android storage tests passed, seven of them new: moving a ledger to a store with a different key, updating an open screen, short and wrong passwords, a version 3 backup, and refusing an impossible amount or a broken link without changing anything. That last one found a real fault: a commit refused for a broken link left the database stuck in a transaction, so links are now checked before the commit. Seen working in the app: mismatched passwords refused; saving to Downloads, also after Android closed the app behind the file picker; a wrong file, a cut-short copy and a wrong password each explained; restoring onto an empty app with a new key; the warning and replacement when the phone already has expenses. Opening a backup takes about two seconds because the password is stretched on purpose. All test data and files were removed. Not tried: Google Drive or another cloud provider, a second physical phone, and thousands of expenses.
+
+**Export on the vivo:** all 51 Android storage tests passed. In an earlier run one backup test did not finish. Android's event log shows `am_app_frozen` from vivo's `fast_freezer` two seconds after that test started, just after the screen went off; the same test then passed 26 times in a row. **Run the phone tests with the screen on.** Seen working in the app on 26 December: nothing to export; the warning and the month list; one month and all months saved to Downloads, also after Android closed the app behind the file picker; amounts adding up to the total on the screen. Excel read the dates and amounts as real values, showed a Hindi note, ₹ and an emoji correctly, and did not run a note starting with `=`. Its date column shows `####` until widened. Test entries and files were removed. Not tried: Google Sheets.
+
+**App lock on the vivo, 26 December:** all 51 Android storage tests passed again. Seen working in the app, with the owner unlocking: the prompt on a fresh start; no amount, note or category readable while locked; no repeated prompt after Cancel; adding an expense from the locked screen; no prompt after 15 seconds away; locking during more than a minute in the file picker, with the file still saved and its message shown after unlocking; turning the lock off asks again, and Cancel leaves it on. Test entries and files were removed and the lock left on. Phone tests of the home screen now need the owner to unlock it. Not tried: a phone without a screen lock, Android 10, and rotation while the prompt is open.
+
+**Own categories on the vivo, 26 December:** all 54 Android storage tests passed, three of them new: hiding with a limit and a past expense, own and renamed categories after a restart, and refusing to hide one that repeats or is the last. The backup test now also carries an added, a renamed and a hidden category to another store. Seen working in the app: an empty and a taken name refused; using a new category in quick entry; renaming it, with its past expense following; hiding it, so quick entry no longer offers it while its past expense could still be corrected in it; bringing it back. One problem was fixed: an open section closed by itself when a new category total appeared above it. The owner's data was put back afterwards. Only covered by the storage tests, not tried on the screen: hiding a category that has a limit or a repeating expense.
+
+**Reminder confirmed on the vivo:** on 25 December it arrived by itself at 21:00:52, with the screen off since 20:57 and the app closed since 16:51, and scheduled the next one. **Still to confirm:** the next day, and after a restart.
+
+**Not verified on a phone:** large text, a screen reader and rotation.
+
+**Gesture on the vivo:** Settings has a **Quick action** screen: hold Volume down with the screen off, then **Open app**. Its list offers “Add expense” separately from the main app. It does not work during music playback. The “Gestures” list with one-finger swipes is TalkBack's, not this.
+
+**This batch was written and checked by one session**, not the three separate agents described in the workflow document.
+
+**Next**
+
+1. Confirm the evening reminder comes again the next day and after a restart (above).
+2. The UI design step, once the owner says go. Details and done conditions are in the order of work at the top of [buildplan.md](buildplan.md). **Tell the owner when UI work starts** and show mock-ups before coding.
+3. Start two weeks of real use by two people.
+
+The vivo may now hold the owner's real expenses. Install updates over the top and never clear its data.
+
+**Standing requirements**
+
+- Follow `prd.md` and `buildplan.md`; ask before changing approach. Make small scoped commits.
+- Arrange phone installs and prompts with the owner first. Avoid `connectedDebugAndroidTest`: its default runner collects broad logcat.
+- No real expenses, SMS, statements, credentials, signing keys or phone identifiers in Git, logs or reports. Permission to code is not permission to spend or provision cloud services.
+
+**Windows setup:** Java 17 and the Android SDK are in `~/.expense-tracker-toolchain`. In Git Bash, `source ops/release/android-env.sh`, then use `./gradlew` from `android/`. Backend tooling has not been set up on Windows.
+
+## 1a. November instructions and resumed work (historical)
 
 **The owner authorized continuing work on the missing package-1 prerequisites and explicitly connected the phone for debugging.** The earlier handover pause and phone-test deferral are lifted for this agreed work. The owner has since disconnected the phone; arrange any future phone tests first. This is not blanket authorization for unattended installs, spending, cloud provisioning or advancing new package-2 features.
 

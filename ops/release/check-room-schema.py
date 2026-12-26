@@ -10,7 +10,7 @@ import sqlite3
 ROOT = Path(__file__).resolve().parents[2]
 path = ROOT / "android/core-data/schemas/dev.expensetracker.prototype.data.ledger.LocalLedgerDatabase/1.json"
 assert hashlib.sha256(path.read_bytes()).hexdigest() == "2eaa0da4656cf19c803f6f2dbc53c41a29cf41020615f5f0791a59cd2e6861b3", "Preserve the committed v1 export"
-schema = json.loads(path.read_text())["database"]
+schema = json.loads(path.read_text(encoding="utf-8"))["database"]
 assert schema["version"] == 1
 expected = {
     "account_alias": "id institutionCode instrumentType maskedSuffix userLabel state createdAt",
@@ -43,7 +43,7 @@ with sqlite3.connect(":memory:") as connection:
 v2_path = path.with_name("2.json")
 assert v2_path.is_file(), "Generate and review Room schema 2.json before integration validation"
 assert hashlib.sha256(v2_path.read_bytes()).hexdigest() == "067aabdd73eff08f8e945b50e8cd962922a987b3be3aaa6d42aecbdfad9c502f", "Preserve the committed v2 export"
-v2 = json.loads(v2_path.read_text())["database"]
+v2 = json.loads(v2_path.read_text(encoding="utf-8"))["database"]
 assert v2["version"] == 2
 v2_expected = expected | {
     "merchant_rule": "id merchantKey accountId categoryId updatedAt",
@@ -109,7 +109,8 @@ with sqlite3.connect(":memory:") as connection:
 # The verifier generates 3.json via KSP after source integration; missing means failure.
 v3_path = path.with_name("3.json")
 assert v3_path.is_file(), "Generate and review Room schema 3.json before integration validation"
-v3 = json.loads(v3_path.read_text())["database"]
+assert hashlib.sha256(v3_path.read_bytes()).hexdigest() == "283be8a415a901bc5c78ed0440c7f985946b2c23f73f4c654aa7416ee3a238eb", "Preserve the committed v3 export"
+v3 = json.loads(v3_path.read_text(encoding="utf-8"))["database"]
 assert v3["version"] == 3
 v3_expected = v2_expected | {
     "local_settings": "id liveSmsOptIn historyOptIn notificationsOptIn capturePaused selectedPacks sourceHealth localLockEnabled historyScan lastCheckAt",
@@ -150,4 +151,28 @@ with sqlite3.connect(":memory:") as connection:
     for table in ("local_settings", "budget_alerts"):
         info = connection.execute(f"PRAGMA table_info({table})").fetchall()
         assert all(row[3] == 1 for row in info if row[5] > 0), f"Non-null primary key required: {table}"
-print("Exported v1/v2/v3 Room schema checks passed; native Android encryption, migrations and runtime callbacks/triggers remain separate.")
+v4_path = path.with_name("4.json")
+assert v4_path.is_file(), "Generate and review Room schema 4.json before integration validation"
+v4 = json.loads(v4_path.read_text(encoding="utf-8"))["database"]
+assert v4["version"] == 4
+v4_entities = {entity["tableName"]: entity for entity in v4["entities"]}
+assert v4_entities.keys() == v3_expected.keys() | {"repeating_entry"}, "Unreviewed v4 table"
+for table in v3_expected:
+    assert v4_entities[table] == v3_entities[table], f"Additive migration must preserve v3 table: {table}"
+repeating = v4_entities["repeating_entry"]
+fields = {field["columnName"]: field for field in repeating["fields"]}
+assert fields.keys() == set("id amountPaise label categoryId dayOfMonth nextMonth localVersion createdAt updatedAt".split())
+assert repeating["primaryKey"]["columnNames"] == ["id"]
+for column, field in fields.items():
+    integer = column in {"amountPaise", "dayOfMonth", "localVersion"}
+    assert field["affinity"] == ("INTEGER" if integer else "TEXT"), f"Unexpected affinity: {column}"
+    assert field.get("notNull", False) == (column != "label"), f"Unexpected nullability: {column}"
+assert [(fk["columns"], fk["table"], fk["onDelete"]) for fk in repeating["foreignKeys"]] == [(["categoryId"], "personal_category", "NO ACTION")]
+with sqlite3.connect(":memory:") as connection:
+    connection.execute("PRAGMA foreign_keys = ON")
+    for table, entity in v4_entities.items():
+        connection.execute(entity["createSql"].replace("${TABLE_NAME}", table))
+        for index in entity.get("indices", []):
+            connection.execute(index["createSql"].replace("${TABLE_NAME}", table))
+    assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+print("Exported v1/v2/v3/v4 Room schema checks passed; native Android encryption, migrations and runtime callbacks/triggers remain separate.")

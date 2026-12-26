@@ -3,6 +3,47 @@
 **Technical specification and build plan · v1 · 8 November 2026**  
 **Product scope:** [PRD](prd.md). This is an implementation specification. No app, infrastructure, accounts, or payments have been created.
 
+## Scope change, 25 December 2026: quick entry replaces SMS capture in v1
+
+Follows the same section in the [PRD](prd.md) and overrides anything below that conflicts with it.
+
+**In v1 now**
+
+- `QuickAddActivity`: a see-through activity with its own launcher icon, so phone gesture settings can open it. `QuickAddTileService` and `QuickAddWidget` open the same activity. No accessibility service, overlay permission, foreground service or sensor listener.
+- `ExpenseStore` (`core-data`) is the screens’ only way to saved expenses. It opens the encrypted database, adds the base categories once and exposes add, edit, delete and month totals.
+- Typed entries are `local_transaction` rows with `reasonCode=MANUAL_ENTRY`, status `confirmed`, no observation row and no event time. No table or column changed, so quick entry left the Room schema at version 3. Repeating entries added version 4.
+- Trigger `detected_amount_date_immutable` replaces `captured_amount_date_immutable`. Amount and date stay fixed for detected and shared records; an unshared typed entry can be corrected.
+- Until sign-in exists the ledger belongs to a fixed local owner. **Google sign-in must adopt that ledger, not open an empty one.**
+
+- **Backup.** The ledger's key cannot leave the phone, so a backup is a second SQLCipher database locked with the user's password (at least 8 characters, 256,000 rounds of PBKDF2). A 60-byte header holds the format, schema, time and a SHA-256 checksum, which tells a damaged file from a wrong password; it holds no expenses. Rows are copied one by one between databases the app created, so a restored file never supplies tables or triggers. An older schema is migrated first and a newer one is refused. Restore replaces, never merges. Saving counts only after the file is read back and matches. The reminder setting is not included. The automatic Android backup stays off.
+
+- **Spreadsheet export.** `ExpenseSheet` writes UTF-8 CSV with a byte order mark so Excel reads ₹ and Indian languages, dates as `YYYY-MM-DD`, amounts as plain exact numbers, and an apostrophe before any text a spreadsheet would run as a formula. The file is built in memory when the user has picked where to save it, so no unprotected copy stays in the app, and it is read back like a backup.
+
+- **App lock.** Android's own `BiometricPrompt` with a fingerprint (or other strong biometric) or the phone's PIN, pattern or password. The platform class is used instead of AndroidX Biometric, which would add a library and require fragments. On by default when the phone has a screen lock, unavailable otherwise. It covers `MainActivity`: locked on a fresh start and after 60 seconds out of sight (`LockRule`). `QuickAddActivity` stays open because it shows no past expenses. Backup and export work continues behind the lock, with its dialogs held back. It guards the screen, not the database: that key must stay usable for quick entry and limit alerts. Turning it off asks again.
+
+- **Own categories.** Add, rename, hide and bring back; no deleting. Hiding sets the existing `archivedAt`, so there is no schema change. Expenses keep a hidden category and can still be corrected in it. Its limit is not shown and gives no alerts until it is back. A category used by a repeating expense, or the last visible one, cannot be hidden. Names are up to 30 characters and unique without regard to case, hidden ones included, so bringing one back never clashes. The restore warning counts category changes.
+
+**Out of v1, kept for a possible SMS helper:** the alert pipeline, SMS receiver, notification listener, history scan, bank parsers, coverage screens and Play SMS declaration. `CaptureAccess`, `capture_observation`, `coverage_check` and the capture settings stay in the code unused.
+
+**Order of work**
+
+1. Quick entry, tile, widget and home screen on the owner’s phone. Done 25 December 2026.
+2. Evening reminder. Then repeating entries. Then budgets.
+3. UI design (proposed step, added 25 December 2026). Until here screens use plain Material defaults on purpose.
+4. Two people use it for about two weeks. Review missed entries before going further.
+5. Accounts, household and sync, then billing, pilot and release (packages 4–8 below).
+
+| Step | What gets built | Done when |
+|---|---|---|
+| 2a. Evening reminder | Off by default; the person picks the time, 21:00 to start. A daily system job, not an alarm: the vivo T3 Pro deletes an app’s alarms when it freezes the app. No exact-alarm permission. Notification permission is requested only when it is turned on. No amounts or merchants in the text. Skipped if more than three hours late. Tapping it opens quick entry. | It appears on the owner’s phone with the screen off and the app closed, again the next day, and after a restart. |
+| 2b. Repeating entries | Rent, bills and similar: amount, category, note and day of the month. When one is due the app offers it and the person confirms or changes the amount; it never adds spending by itself. A short month uses its last day. New table, so Room schema 4 with a tested migration from 3. | Each month is offered once, a skipped month stays skipped, and existing expenses survive the migration. |
+| 2c. Budgets | A monthly amount per category in the existing `personal_budget` table, with spent and left on the home screen. One alert at 80% and one at 100% per category and month, using the existing `budget_alerts` markers. A limit stays in force until changed; unspent money does not carry over. Built 25 December. | Totals match the entries after add, edit, delete and undo; no alert repeats. |
+| 2d. Backup and restore | As described above. | A ledger moves to an install with a different key; every refused file leaves the phone unchanged. Built 25 December. |
+| 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
+| 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
+| 2g. Own categories | As described above. | Hiding or renaming never changes an amount, a total or an expense's category, and both survive a backup and restore. Built 26 December. |
+| 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
+
 ## 1. System layout and environments
 
 | Component | Implementation |
@@ -93,7 +134,7 @@ Create one encrypted database per authenticated Google subject. Store random dat
 | `sync_state` / `outbox` | `sync_state(householdId, cursor, lastSuccessAt, lastAccessCheckAt)`; outbox `mutationId` PK, `householdId`, `entityId`, `operation`, `body`, `baseVersion?`, `state`, `attempts`, `nextAttemptAt`, `createdAt`, `lastError?`. Index pending by retry timestamp. |
 | `local_settings` / `budget_alerts` | Settings include opt-ins, packs, source health, local lock, scan progress and last check. Budget alert PK `(scope,categoryId,month,threshold)`; emitted time. |
 
-### Alert pipeline
+### Alert pipeline (not in v1)
 
 1. Before access, require a registered device and valid local lease, with a separate capture opt-in. Compatibility probe may request/check permissions, but capture code remains disabled and performs no provider query before activation and consent. Do not request SEND_SMS, contacts, accessibility, or the default SMS role. Notification access is a separate Android system grant.
 2. SMS receiver handles incoming broadcasts and assembles multipart messages. Process transient content with a bounded `goAsync` operation and finish promptly. Do not pass raw content to WorkManager input. For recovery, query the inbox with consent and a resumable high-water mark on app open/periodic work; incremental scans require READ_SMS. User-requested initial history reads up to 90 days in pages of 250. Persist a cursor and normalized results only. Notification listener handles posted alerts for the official package allowlist and can restart without duplicating already observed notifications. Missing content, redacted alerts and vendor background restrictions are normal cases.
@@ -223,10 +264,10 @@ For `fresh auth`, verify a new Google ID token on sensitive routes using the con
 
 | Order | Work package | Concrete deliverable and completion check |
 |---|---|---|
-| 0 | Prepare prototype; validate Play distribution before spending | Prepare tooling, consent-only grant probe and synthetic test harness without claiming distribution qualification; a disposable prototype package is owner-approved. Domain purchase can wait during local development. Verify Play SMS eligibility, account/testing, signing and submission requirements; obtain approval for commerce/budget revisions. Finalize production identifiers and Play signing before a public pilot. Verify Play-track installation, both SMS grants, real live bank SMS and updates. Survey volunteers for banks, issuers, Android versions and real household pairing. USB installs do not qualify the Play gate. If the core path fails, keep sales closed. |
+| 0 | Prepare prototype; validate Play distribution before spending | Prepare tooling, consent-only grant probe and synthetic test harness without claiming distribution qualification; a disposable prototype package is owner-approved. Domain purchase can wait during local development. Verify Play SMS eligibility, account/testing, signing and submission requirements; obtain approval for commerce/budget revisions. Finalize production identifiers and Play signing before a public pilot. Verify Play-track installation, both SMS grants, real live bank SMS and updates. Survey volunteers for banks, issuers, Android versions and real household pairing. USB installs do not qualify the Play gate. If the core path fails, keep sales closed. **Revised:** v1 has no SMS permission, so the SMS eligibility and live-alert checks no longer apply. |
 | 1 | Repository and CI | Bootstrap modules and staging env, reproducible Gradle release build, lint/typecheck, local DB reset/migrate, staging deployment and contract validation. Secrets excluded. Device fixture collects no raw production SMS. |
-| 2 | Local engine | Room migration v1, money/date library, consent states, fixture parsers, SMS observer, notification listener, history scanning, review and dedup. Test duplicate SMS replay, identical merchant payments, ambiguous date, malformed payload, multipart messages, permission revoke, app restart and killed process. |
-| 3 | Personal app | Presets, categories, filters, user corrections, reminders, coverage screen, normalized CSV import/export and privacy controls. Compare all totals against golden fixtures with transfers, partial refunds, credit-card repayments, duplicates and period boundaries. |
+| 2 | Local engine | Money and date library, encrypted ledger, manual add/edit/delete, categories and totals. Test exact amounts, wrong or future dates, stale edits, app restart and killed process. Parsers, SMS observer, notification listener and history scan are out of v1. |
+| 3 | Personal app | Presets, categories, filters, user corrections, reminders, coverage screen, normalized CSV import/export and privacy controls. Compare all totals against golden fixtures with transfers, partial refunds, credit-card repayments, duplicates and period boundaries. **Revised:** quick entry and its shortcuts come first; the coverage screen is out of v1. |
 | 4 | Account and household | Google auth, device keys and leases, member invites, owner transfer, roles, categories and budget APIs. Test overlapping invite acceptance at the fifth seat, ownership race, copied install, offline expiry, account recovery and new-device revocation. |
 | 5 | Household sync | Change log, snapshot/pagination, conflict handling, private-by-default sharing, sharing previews, household totals and review. Test push retry after committed response loss, stale writes, cache reset, 30-day lag, cross-household guesses, and expired category changes. |
 | 6 | Play Billing and support | Finalize Play purchase schema/API/event contract, then implement Android purchase/restore, server verification/acknowledgement, notifications/refunds, website legal/support/deletion pages, reconciliation and backups. Test pending/cancelled purchase, duplicate/replayed delivery, account mismatch, restored purchase on replacement phone, refund/revocation, acknowledgement retry, test/production isolation, deletion with a pending purchase, and price changes with existing licences. No Razorpay or website checkout. |
@@ -254,9 +295,9 @@ These are external facts to establish, with predetermined actions. No feature ch
 
 | External dependency | Evidence required | If it fails |
 |---|---|---|
-| Play SMS eligibility and grants | Applicable Play SMS permission declaration/review requirements are satisfied; fresh installation through Play testing tracks on representative devices can obtain READ_SMS/RECEIVE_SMS and observe actual eligible alerts. | Stop the paid launch. Keep the pilot private while investigating the installer/device combination. |
+| Quick-entry shortcuts | Tile, widget and any maker gesture open the box on representative phones, and volunteers keep using them after the first week. | Rely on the tile and widget, and stop advertising that gesture for the affected brand. |
 | Play commerce and Google approval | Appropriate Play account/merchant verification, compliant one-time product setup and purchase/refund smoke test; production Google sign-in configured for the owned domain and Play app-signing identity. | Keep sales closed. Complete required verification and provider-contract work; do not substitute another billing model without owner approval. |
-| Parser coverage | Paired comparison to statements with pilot thresholds in PRD. | Remove unverified combinations from marketing. If either initial core bank fails, fix and rerun the pilot before charging. |
+| Entry completeness | Typed entries compared with statements, using the PRD completeness gate. | Improve reminders and repeating entries, then rerun the pilot before charging. |
 | Household value and price | Volunteers in real households meet PRD usage, review time and willingness-to-pay thresholds. | Keep public checkout closed, address the observed friction, rerun the pilot at the specified ₹499 test price. |
 | Backend free-tier fit | Pilot traffic and retained rows fit quota with operational headroom, and backup restore is rehearsed. | Pause sales, reduce sync volume and storage overhead first. Any paid upgrade requires a separately approved spend decision. |
 

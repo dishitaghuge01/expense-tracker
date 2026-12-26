@@ -6,6 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import dev.expensetracker.model.Inr
+import dev.expensetracker.model.MonthlyDue
+import dev.expensetracker.model.TransactionStatus
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -25,6 +28,13 @@ abstract class LocalLedgerDao {
     @Query("SELECT * FROM personal_category WHERE archivedAt IS NULL ORDER BY name COLLATE NOCASE, id")
     abstract fun observeActiveCategories(): Flow<List<PersonalCategoryEntity>>
 
+    /** Hidden ones too, because old expenses keep their category. */
+    @Query("SELECT * FROM personal_category ORDER BY name COLLATE NOCASE, id")
+    abstract fun observeCategories(): Flow<List<PersonalCategoryEntity>>
+
+    @Query("SELECT * FROM personal_category")
+    abstract suspend fun allCategories(): List<PersonalCategoryEntity>
+
     @Query("SELECT * FROM personal_category WHERE id = :id")
     abstract suspend fun category(id: UUID): PersonalCategoryEntity?
 
@@ -39,18 +49,57 @@ abstract class LocalLedgerDao {
     @Query("UPDATE personal_category SET archivedAt = :at WHERE id = :id AND archivedAt IS NULL")
     abstract suspend fun archiveCategory(id: UUID, at: Instant): Int
 
+    @Query("UPDATE personal_category SET archivedAt = NULL WHERE id = :id")
+    abstract suspend fun restoreCategory(id: UUID): Int
+
+    @Query("SELECT COUNT(*) FROM repeating_entry WHERE categoryId = :id")
+    protected abstract suspend fun repeatingIn(id: UUID): Int
+
+    @Transaction
+    open suspend fun addNamedCategory(category: PersonalCategoryEntity) {
+        CategoryName.requireFree(category.name, allCategories())
+        insertCategory(category)
+    }
+
+    @Transaction
+    open suspend fun giveCategoryName(id: UUID, name: String): Int {
+        CategoryName.requireFree(name, allCategories().filter { it.id != id })
+        return renameCategory(id, name)
+    }
+
+    /** Past expenses and limits keep pointing to it. Something must be left to choose, and nothing may repeat into it. */
+    @Transaction
+    open suspend fun hideCategory(id: UUID, at: Instant): Int {
+        require(repeatingIn(id) == 0) { "CATEGORY_REPEATS" }
+        require(allCategories().any { it.id != id && it.archivedAt == null }) { "LAST_CATEGORY" }
+        return archiveCategory(id, at)
+    }
+
+    private suspend fun requireVisible(categoryId: UUID) {
+        val category = category(categoryId)
+        require(category != null && category.archivedAt == null) { "CATEGORY_UNAVAILABLE" }
+    }
+
     @Upsert
     protected abstract suspend fun upsertBudgetRow(budget: PersonalBudgetEntity)
 
     @Transaction
     open suspend fun setBudget(budget: PersonalBudgetEntity) {
-        val category = category(budget.categoryId)
-        require(category != null && category.archivedAt == null) { "CATEGORY_UNAVAILABLE" }
+        requireVisible(budget.categoryId)
         upsertBudgetRow(budget)
     }
 
     @Query("SELECT * FROM personal_budget WHERE month = :month ORDER BY categoryId")
     abstract fun observeBudgets(month: YearMonth): Flow<List<PersonalBudgetEntity>>
+
+    /** A limit stays in force until a later month sets a different one. */
+    @Query("""SELECT * FROM personal_budget AS budget WHERE month = (SELECT MAX(month) FROM personal_budget
+        WHERE categoryId = budget.categoryId AND month <= :month) ORDER BY categoryId""")
+    abstract fun observeBudgetsInForce(month: YearMonth): Flow<List<PersonalBudgetEntity>>
+
+    /** Every month's limit goes, because an earlier one would otherwise come back into force. */
+    @Query("DELETE FROM personal_budget WHERE categoryId = :categoryId")
+    abstract suspend fun removeBudget(categoryId: UUID): Int
 
     @Query("SELECT * FROM local_transaction WHERE id = :id")
     abstract suspend fun transaction(id: UUID): LocalTransactionEntity?
@@ -67,7 +116,96 @@ abstract class LocalLedgerDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertObservationRow(observation: CaptureObservationEntity)
 
-    /** For a normalized detected event or approved statement row, never a blank-entry UI. */
+    @Query("SELECT COUNT(*) FROM personal_category")
+    protected abstract suspend fun categoryCount(): Int
+
+    /** First run only: archived or renamed categories count, so user changes are never undone. */
+    @Transaction
+    open suspend fun seedCategories(categories: List<PersonalCategoryEntity>) {
+        if (categoryCount() == 0) categories.forEach { insertCategory(it) }
+    }
+
+    /** An expense the user typed. It is confirmed by the act of entering it and has no observation. */
+    @Transaction
+    open suspend fun recordManual(record: LocalTransactionEntity) {
+        require(record.reasonCode == MANUAL_ENTRY && record.status == TransactionStatus.CONFIRMED) { "NOT_A_MANUAL_ENTRY" }
+        require(record.sharedId == null && record.shareVersion == null && record.shareState == "private") {
+            "NEW_RECORD_MUST_BE_PRIVATE"
+        }
+        insertTransactionRow(record)
+    }
+
+    @Query("""UPDATE local_transaction SET amountPaise = :amountPaise, merchantLabel = :label, categoryId = :categoryId,
+        reportDate = :date, localVersion = localVersion + 1, updatedAt = :at
+        WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807
+        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+    protected abstract suspend fun editManualRow(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+    ): Int
+
+    /** Returns 0 for a stale version, a detected payment or an entry that is already shared. */
+    suspend fun editManual(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, date: LocalDate, expectedVersion: Long, at: Instant,
+    ): Int {
+        Inr.requireAmount(amountPaise)
+        label?.let { requireLabel(it, 80) }
+        return editManualRow(id, amountPaise, label, categoryId, date, expectedVersion, at)
+    }
+
+    @Query("""DELETE FROM local_transaction WHERE id = :id AND localVersion = :expectedVersion
+        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+    abstract suspend fun deleteManual(id: UUID, expectedVersion: Long): Int
+
+    @Query("SELECT * FROM repeating_entry")
+    abstract fun observeRepeating(): Flow<List<RepeatingEntryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    protected abstract suspend fun insertRepeatingRow(entry: RepeatingEntryEntity)
+
+    @Transaction
+    open suspend fun insertRepeating(entry: RepeatingEntryEntity) {
+        requireVisible(entry.categoryId)
+        insertRepeatingRow(entry)
+    }
+
+    @Query("""UPDATE repeating_entry SET amountPaise = :amountPaise, label = :label, categoryId = :categoryId,
+        dayOfMonth = :day, localVersion = localVersion + 1, updatedAt = :at
+        WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807""")
+    protected abstract suspend fun editRepeatingRow(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
+    ): Int
+
+    @Transaction
+    open suspend fun editRepeating(
+        id: UUID, amountPaise: Long, label: String?, categoryId: UUID, day: Int, expectedVersion: Long, at: Instant,
+    ): Int {
+        Inr.requireAmount(amountPaise)
+        label?.let { requireLabel(it, 80) }
+        MonthlyDue.requireDay(day)
+        requireVisible(categoryId)
+        return editRepeatingRow(id, amountPaise, label, categoryId, day, expectedVersion, at)
+    }
+
+    /** Expenses already confirmed from it stay in the ledger. */
+    @Query("DELETE FROM repeating_entry WHERE id = :id AND localVersion = :expectedVersion")
+    abstract suspend fun deleteRepeating(id: UUID, expectedVersion: Long): Int
+
+    @Query("UPDATE repeating_entry SET nextMonth = :next, updatedAt = :at WHERE id = :id AND nextMonth = :month")
+    protected abstract suspend fun advanceRepeating(id: UUID, month: YearMonth, next: YearMonth, at: Instant): Int
+
+    /** False when that month was already confirmed or skipped, for example by a second tap. */
+    suspend fun skipRepeating(id: UUID, month: YearMonth, at: Instant): Boolean =
+        advanceRepeating(id, month, month.plusMonths(1), at) == 1
+
+    /** The expense and the month move together, so a month can never be added twice. */
+    @Transaction
+    open suspend fun confirmRepeating(id: UUID, month: YearMonth, record: LocalTransactionEntity): Boolean {
+        if (!skipRepeating(id, month, record.createdAt)) return false
+        recordManual(record)
+        return true
+    }
+
+    /** For a normalized detected event or approved statement row. Typed entries use [recordManual]. */
     @Transaction
     open suspend fun recordDetected(record: LocalTransactionEntity, observation: CaptureObservationEntity): ObservationCommit {
         require(record.sharedId == null && record.shareVersion == null && record.shareState == "private") {

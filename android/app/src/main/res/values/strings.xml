@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Expense Tracker Prototype</string>
+    <string name="quick_add">Add expense</string>
+    <string name="quick_add_widget_description">Opens the quick entry box</string>
+    <string name="reminder_channel">Evening reminder</string>
+    <string name="reminder_title">Did you pay for anything today?</string>
+    <string name="reminder_text">Tap to add anything you missed.</string>
+    <string name="budget_channel">Monthly limit alerts</string>
+    <string name="budget_near">%1$s is close to its monthly limit</string>
+    <string name="budget_reached">%1$s has reached its monthly limit</string>
+    <string name="budget_text">Tap to see this month.</string>
+</resources>

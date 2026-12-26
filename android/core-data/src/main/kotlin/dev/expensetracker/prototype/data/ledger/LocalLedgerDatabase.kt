@@ -9,14 +9,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.expensetracker.model.Inr
 import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
 import dev.expensetracker.prototype.data.EncryptedRoomFactory
+import java.io.File
 
-/** Local ledger and inactive rule storage; cache, sync and capture remain pending. */
+/** Local ledger and inactive rule storage; cache, sync and automatic capture remain pending. */
 @Database(
     entities = [AccountAliasEntity::class, PersonalCategoryEntity::class, PersonalBudgetEntity::class,
         LocalTransactionEntity::class, CaptureObservationEntity::class,
         MerchantRuleEntity::class, SharingRuleEntity::class, CorrectionUndoEntity::class, CoverageCheckEntity::class,
-        LocalSettingsEntity::class, BudgetAlertEntity::class],
-    version = 3,
+        LocalSettingsEntity::class, BudgetAlertEntity::class, RepeatingEntryEntity::class],
+    version = LocalLedgerDatabase.VERSION,
     exportSchema = true,
 )
 @TypeConverters(LedgerConverters::class)
@@ -26,12 +27,20 @@ abstract class LocalLedgerDatabase : RoomDatabase() {
     abstract fun preferences(): LocalPreferencesDao
 
     companion object {
+        const val VERSION = 4
+        private val migrations =
+            arrayOf(LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3, LedgerMigrations.FROM_3_TO_4)
+
         @WorkerThread
         fun open(context: Context, authenticatedSubject: String): EncryptedDatabaseHandle<LocalLedgerDatabase> =
             EncryptedRoomFactory(context).open(
-                authenticatedSubject, LocalLedgerDatabase::class.java,
-                LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3,
-                callbacks = listOf(LedgerConstraints),
+                authenticatedSubject, LocalLedgerDatabase::class.java, *migrations, callbacks = listOf(LedgerConstraints),
+            )
+
+        @WorkerThread
+        internal fun openCopy(context: Context, file: File, password: ByteArray): EncryptedDatabaseHandle<LocalLedgerDatabase> =
+            EncryptedRoomFactory(context).openCopy(
+                file, password, LocalLedgerDatabase::class.java, *migrations, callbacks = listOf(LedgerConstraints),
             )
     }
 }
@@ -52,16 +61,25 @@ internal object LedgerConstraints : RoomDatabase.Callback() {
                     SELECT 1 FROM personal_category WHERE archivedAt IS NULL
                     AND lower(name) = lower(NEW.name) AND id != NEW.id)
                 BEGIN SELECT RAISE(ABORT, 'CATEGORY_NAME_CONFLICT'); END""")
-            for ((table, column) in listOf("local_transaction" to "amountPaise", "personal_budget" to "limitPaise")) {
+            for ((table, column) in listOf(
+                "local_transaction" to "amountPaise", "personal_budget" to "limitPaise", "repeating_entry" to "amountPaise",
+            )) {
                 db.execSQL("""CREATE TRIGGER IF NOT EXISTS ${table}_amount_$suffix
                     BEFORE $operation ON $table
                     WHEN typeof(NEW.$column) != 'integer' OR NEW.$column < 1 OR NEW.$column > ${Inr.MAX_AMOUNT_PAISE}
                     BEGIN SELECT RAISE(ABORT, 'AMOUNT_OUT_OF_RANGE'); END""")
             }
         }
-        db.execSQL("""CREATE TRIGGER IF NOT EXISTS captured_amount_date_immutable
+        // A month that was confirmed or skipped must never be offered again.
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS repeating_month_moves_forward
+            BEFORE UPDATE ON repeating_entry WHEN NEW.nextMonth < OLD.nextMonth
+            BEGIN SELECT RAISE(ABORT, 'MONTH_ALREADY_HANDLED'); END""")
+        // Replaces captured_amount_date_immutable, which also blocked correcting a typed entry.
+        db.execSQL("DROP TRIGGER IF EXISTS captured_amount_date_immutable")
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS detected_amount_date_immutable
             BEFORE UPDATE ON local_transaction
-            WHEN NEW.amountPaise != OLD.amountPaise OR NEW.reportDate != OLD.reportDate
+            WHEN (NEW.amountPaise != OLD.amountPaise OR NEW.reportDate != OLD.reportDate)
+                AND (OLD.reasonCode != '$MANUAL_ENTRY' OR OLD.sharedId IS NOT NULL)
             BEGIN SELECT RAISE(ABORT, 'IMMUTABLE_PAYMENT_FIELDS'); END""")
     }
 }

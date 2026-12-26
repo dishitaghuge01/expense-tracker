@@ -1,5 +1,7 @@
 # Google Play readiness — verified policy references and open decisions
 
+**25 December 2026:** v1 no longer requests SMS access, so the SMS permission items below apply only if SMS returns later as a helper.
+
 Reviewed official English policy/help pages on 8 November 2026. These findings are not app approval, an account registration, or permission to spend. Recheck at submission: policies and account-specific Console requirements can change.
 
 ## Verified public requirements

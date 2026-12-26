@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 import net.zetetic.database.Logger
 import net.zetetic.database.NoopTarget
 
@@ -35,17 +36,49 @@ class EncryptedRoomFactory(context: Context) {
         vararg migrations: Migration,
         callbacks: List<RoomDatabase.Callback> = emptyList(),
     ): EncryptedDatabaseHandle<T> {
+        loadCipher()
+        val secret = vault.secret(authenticatedSubject)
+        return open(
+            vault.databaseFile(authenticatedSubject), secret, PreservingCipherFactory(secret),
+            RoomDatabase.JournalMode.AUTOMATIC, databaseClass, migrations, callbacks,
+        )
+    }
+
+    /** A separate file locked with a password instead of this phone's key. Clears [password] when closed. */
+    @WorkerThread
+    fun <T : RoomDatabase> openCopy(
+        file: File,
+        password: ByteArray,
+        databaseClass: Class<T>,
+        vararg migrations: Migration,
+        callbacks: List<RoomDatabase.Callback> = emptyList(),
+    ): EncryptedDatabaseHandle<T> {
+        loadCipher()
+        // One connection and no side files: each connection would stretch the password again.
+        return open(
+            file, password, PreservingCipherFactory.forPassword(password),
+            RoomDatabase.JournalMode.TRUNCATE, databaseClass, migrations, callbacks,
+        )
+    }
+
+    private fun loadCipher() {
         try {
             System.loadLibrary("sqlcipher")
             Logger.setTarget(NoopTarget())
         } catch (_: LinkageError) {
             throw EncryptedStorageException(StorageFailure.STORAGE_UNAVAILABLE)
         }
-        val secret = vault.secret(authenticatedSubject)
+    }
+
+    private fun <T : RoomDatabase> open(
+        file: File, secret: ByteArray, factory: PreservingCipherFactory, journal: RoomDatabase.JournalMode,
+        databaseClass: Class<T>, migrations: Array<out Migration>, callbacks: List<RoomDatabase.Callback>,
+    ): EncryptedDatabaseHandle<T> {
         var database: T? = null
         try {
-            database = Room.databaseBuilder(application, databaseClass, vault.databaseFile(authenticatedSubject).absolutePath)
-                .openHelperFactory(PreservingCipherFactory(secret))
+            database = Room.databaseBuilder(application, databaseClass, file.absolutePath)
+                .openHelperFactory(factory)
+                .setJournalMode(journal)
                 .addMigrations(*migrations)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {

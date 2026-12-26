@@ -55,3 +55,13 @@ Private sanitized evidence/reports remain under ignored `ops/private/agent-team/
 ## Limits
 
 This resolves the observed synthetic Room-opening defect on this source/phone. It does not establish a complete JNI/dependency logging audit, real-app storage integration, release-device behavior, clean byte-identical build reproducibility, production signing, backend correctness, Play eligibility or package completion. The prototype still does not open a ledger or capture alerts. Arrange any future phone installation with the owner; authorization for this batch is not an unattended-test policy.
+
+# vivo T3 Pro 5G (V2404), Android 16 — 25 December 2026
+
+Source: `2e692a9`. The owner connected the phone and asked for the test. **38 of 38 Android tests passed**, each counted from its own `OK (1 test)` result.
+
+- Running the whole suite in one process stalls on this phone. The system freezes the test process after about 10 seconds because it has no visible screen (`isFrozen=true`, threads in `do_freezer_trap`). `am unfreeze --sticky` did not override it. This is not a test failure.
+- Method that works: for each test, `am force-stop` the test package, then `am instrument -w -r -e disableAnalytics true -e class <class>#<test>`. Start the loop with `setsid nohup` and write results to `/data/local/tmp`, so a USB drop does not interrupt it.
+- On Windows, `ADB_LIBUSB=1` recovered the phone link once when the default mode could not see the phone.
+- No logcat, real expenses or phone identifiers were collected. The app and the test package remain installed.
+- A second run with the raw key change also passed 38 of 38, taking 55 seconds in total instead of 126.
