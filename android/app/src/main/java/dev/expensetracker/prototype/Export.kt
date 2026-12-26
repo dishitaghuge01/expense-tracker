@@ -41,11 +41,12 @@ private const val ALL = "all"
 
 /** Returns the action that starts an export. The picker and dialogs live outside the scrolling list. */
 @Composable
-fun rememberExport(shownMonth: YearMonth): () -> Unit {
+fun rememberExport(showDialogs: Boolean): (shownMonth: YearMonth) -> Unit {
     val context = LocalContext.current
     val store = context.expenses
     val scope = rememberCoroutineScope()
-    var choosing by rememberSaveable { mutableStateOf(false) }
+    // The month on screen when the export was started, while the choice is being made.
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     // A month or ALL. Kept while the file picker is open, even if Android closes the app behind it.
     var chosen by rememberSaveable { mutableStateOf(ALL) }
     var result by rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,20 +68,20 @@ fun rememberExport(shownMonth: YearMonth): () -> Unit {
         }
     }
 
-    if (choosing) {
-        ExportDialog(shownMonth, close = { choosing = false }) { month ->
-            choosing = false
+    choosing?.takeIf { showDialogs }?.let { shown ->
+        ExportDialog(YearMonth.parse(shown), close = { choosing = null }) { month ->
+            choosing = null
             chosen = month?.toString() ?: ALL
             chooseWhere.launch(if (month == null) "All expenses to ${store.today()}.csv" else "Expenses $month.csv")
         }
     }
-    result?.let { message ->
+    result?.takeIf { showDialogs }?.let { message ->
         AlertDialog(
             onDismissRequest = { result = null }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },
         )
     }
-    return { choosing = true }
+    return { choosing = it.toString() }
 }
 
 @Composable

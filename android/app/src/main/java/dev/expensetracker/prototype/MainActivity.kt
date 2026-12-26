@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,12 @@ internal val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLI
 private data class ReminderState(val enabled: Boolean, val time: LocalTime, val blocked: Boolean)
 
 class MainActivity : ComponentActivity() {
+    private val lock by lazy { (application as ExpenseApplication).lock }
+    private val prompt by lazy { UnlockPrompt(this) }
+    private var unlockProblem by mutableStateOf<String?>(null)
+    // Asked once each time the app is opened. After Cancel the Unlock button asks again.
+    private var askOnResume = false
+    private var timePicker: TimePickerDialog? = null
     private val reminder by lazy { EveningReminder(this) }
     private var reminderState by mutableStateOf(ReminderState(false, LocalTime.MIDNIGHT, false))
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { readReminder() }
@@ -77,10 +84,30 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
-                HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications) {
-                    ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
+                // Outside the lock, so a backup or export finishes even if the app locks behind the file picker.
+                val backup = rememberBackupActions(showDialogs = !lock.locked)
+                val export = rememberExport(showDialogs = !lock.locked)
+                val home = rememberSaveableStateHolder()
+                if (lock.locked) {
+                    LockScreen(unlockProblem, ::askToUnlock, ::openQuickAdd)
+                } else {
+                    home.SaveableStateProvider("home") {
+                        HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications, backup, export) {
+                            LockRow(lock, ::setLock)
+                            ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lock.entering()
+        if (lock.locked) {
+            timePicker?.dismiss()
+            askOnResume = !prompt.showing
         }
     }
 
@@ -88,6 +115,34 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         readReminder()
+        if (lock.locked && askOnResume) askToUnlock()
+        askOnResume = false
+    }
+
+    override fun onStop() {
+        lock.leaving()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        prompt.dismiss()
+        super.onDestroy()
+    }
+
+    private fun askToUnlock() {
+        unlockProblem = null
+        prompt.show("Unlock your expenses") { success, problem -> if (success) lock.unlock() else unlockProblem = problem }
+    }
+
+    /** Turning it off asks again, so someone handed the open app cannot remove the lock. */
+    private fun setLock(on: Boolean) {
+        if (on) lock.turn(true) else prompt.show("Turn off app lock") { success, _ ->
+            if (success) {
+                lock.turn(false)
+                // The app may have locked while the prompt was open.
+                lock.unlock()
+            }
+        }
     }
 
     private fun readReminder() {
@@ -107,14 +162,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pickTime() = TimePickerDialog(
-        this,
-        { _, hour, minute ->
-            reminder.set(reminder.enabled, LocalTime.of(hour, minute))
-            readReminder()
-        },
-        reminder.time.hour, reminder.time.minute, DateFormat.is24HourFormat(this),
-    ).show()
+    private fun pickTime() {
+        timePicker = TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                reminder.set(reminder.enabled, LocalTime.of(hour, minute))
+                readReminder()
+            },
+            reminder.time.hour, reminder.time.minute, DateFormat.is24HourFormat(this),
+        ).also { it.show() }
+    }
 
     private fun openNotificationSettings() = startActivity(
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
@@ -133,7 +190,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HomeScreen(
-    openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, reminderRow: @Composable () -> Unit,
+    openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, backup: BackupActions,
+    export: (YearMonth) -> Unit, settings: @Composable () -> Unit,
 ) {
     val store = LocalContext.current.expenses
     val today = store.today()
@@ -144,8 +202,6 @@ private fun HomeScreen(
     var problem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
     var showShortcuts by rememberSaveable { mutableStateOf(false) }
-    val backup = rememberBackupActions()
-    val export = rememberExport(month)
 
     LaunchedEffect(month) {
         try {
@@ -204,8 +260,8 @@ private fun HomeScreen(
                 RepeatingList(repeating)
                 LimitList(onLimitSet)
                 BackupSection(backup, today)
-                TextButton(onClick = export) { Text("Export to a spreadsheet") }
-                reminderRow()
+                TextButton(onClick = { export(month) }) { Text("Export to a spreadsheet") }
+                settings()
                 HorizontalDivider()
             }
             val entries = view?.entries.orEmpty()

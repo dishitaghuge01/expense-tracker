@@ -74,7 +74,7 @@ private fun describe(contents: LedgerContents): String {
 class BackupActions(val lastMade: Instant?, val make: () -> Unit, val restore: () -> Unit)
 
 @Composable
-fun rememberBackupActions(): BackupActions {
+fun rememberBackupActions(showDialogs: Boolean): BackupActions {
     val context = LocalContext.current
     val files = remember { BackupFiles(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -115,20 +115,20 @@ fun rememberBackupActions(): BackupActions {
         }
     }
 
-    if (making) {
+    if (showDialogs && making) {
         MakeDialog(files, close = { making = false }) {
             making = false
             chooseWhere.launch("Expenses ${context.expenses.today()}.expensebackup")
         }
     }
-    restoring?.let { made ->
+    restoring?.takeIf { showDialogs }?.let { made ->
         RestoreDialog(files, dateOf(Instant.ofEpochSecond(made))) { message ->
             restoring = null
             files.clear()
             result = message
         }
     }
-    result?.let { message ->
+    result?.takeIf { showDialogs }?.let { message ->
         AlertDialog(
             onDismissRequest = { result = null }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },

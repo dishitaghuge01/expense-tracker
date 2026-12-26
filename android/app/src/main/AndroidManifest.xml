@@ -4,6 +4,8 @@
          when either is turned on. The second lets the daily reminder survive a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Shows Android's own unlock prompt for the app lock. Granted silently; gives no access to fingerprints. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:name=".ExpenseApplication"
