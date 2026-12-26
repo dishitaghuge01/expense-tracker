@@ -19,6 +19,8 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 
 - **Spreadsheet export.** `ExpenseSheet` writes UTF-8 CSV with a byte order mark so Excel reads ₹ and Indian languages, dates as `YYYY-MM-DD`, amounts as plain exact numbers, and an apostrophe before any text a spreadsheet would run as a formula. The file is built in memory when the user has picked where to save it, so no unprotected copy stays in the app, and it is read back like a backup.
 
+- **App lock.** Android's own `BiometricPrompt` with a fingerprint (or other strong biometric) or the phone's PIN, pattern or password. The platform class is used instead of AndroidX Biometric, which would add a library and require fragments. On by default when the phone has a screen lock, unavailable otherwise. It covers `MainActivity`: locked on a fresh start and after 60 seconds out of sight (`LockRule`). `QuickAddActivity` stays open because it shows no past expenses. Backup and export work continues behind the lock, with its dialogs held back. It guards the screen, not the database: that key must stay usable for quick entry and limit alerts. Turning it off asks again.
+
 **Out of v1, kept for a possible SMS helper:** the alert pipeline, SMS receiver, notification listener, history scan, bank parsers, coverage screens and Play SMS declaration. `CaptureAccess`, `capture_observation`, `coverage_check` and the capture settings stay in the code unused.
 
 **Order of work**
@@ -36,6 +38,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2c. Budgets | A monthly amount per category in the existing `personal_budget` table, with spent and left on the home screen. One alert at 80% and one at 100% per category and month, using the existing `budget_alerts` markers. A limit stays in force until changed; unspent money does not carry over. Built 25 December. | Totals match the entries after add, edit, delete and undo; no alert repeats. |
 | 2d. Backup and restore | As described above. | A ledger moves to an install with a different key; every refused file leaves the phone unchanged. Built 25 December. |
 | 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
+| 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ## 1. System layout and environments

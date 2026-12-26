@@ -44,6 +44,7 @@ Install over USB with the owner present. This does not validate Google Play dist
 12. In the monthly limits section, set ₹100 for a category. Spending ₹80 gives one alert after about five seconds and ₹100 gives another; neither shows an amount or repeats. Reopen the limit and type: the old number is replaced. These alerts will not come again for that category this month, even if the expenses are deleted.
 13. In the backup section, make a backup and save it to Downloads and to a cloud folder. Add another expense, then restore: a wrong password is refused, the warning counts what will be deleted, and only the backed-up expenses remain. Use made-up expenses only.
 14. Export a month and then all months to Downloads. The warning about having no password comes first. Open the file in a spreadsheet app: the amounts add up to the total in the app, and ₹ and Indian-language notes are readable. Delete the files afterwards.
-15. Check large text, a screen reader and rotation while typing.
+15. On a phone with a screen lock, close and reopen the app: it asks for a fingerprint or PIN. Cancel, and only the locked screen shows. “Add expense” still works from the tile, widget and locked screen. Unlock, leave for under a minute and return: no prompt. Leave for over a minute: locked again. Turning the lock off asks once more.
+16. Check large text, a screen reader and rotation while typing.
 
 Use made-up expenses for screenshots and bug reports.
