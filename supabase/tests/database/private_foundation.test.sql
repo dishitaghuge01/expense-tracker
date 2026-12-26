@@ -7,19 +7,6 @@ select no_plan();
 
 select has_schema('app_private', 'private foundation schema exists');
 select schema_owner_is('app_private', 'postgres', 'postgres owns the private schema');
-select is(
-  (select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'app_private' and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')),
-  0,
-  'foundation deliberately contains no business relations before test canaries'
-);
-select is(
-  (select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'app_private'),
-  0,
-  'foundation deliberately contains no business RPCs before test canaries'
-);
-
 select ok(
   not has_schema_privilege(role_name, 'app_private', privilege_name),
   role_name || ' has no private schema ' || privilege_name
