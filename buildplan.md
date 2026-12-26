@@ -38,7 +38,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2c. Budgets | A monthly amount per category in the existing `personal_budget` table, with spent and left on the home screen. One alert at 80% and one at 100% per category and month, using the existing `budget_alerts` markers. A limit stays in force until changed; unspent money does not carry over. Built 25 December. | Totals match the entries after add, edit, delete and undo; no alert repeats. |
 | 2d. Backup and restore | As described above. | A ledger moves to an install with a different key; every refused file leaves the phone unchanged. Built 25 December. |
 | 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
-| 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. |
+| 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ## 1. System layout and environments
