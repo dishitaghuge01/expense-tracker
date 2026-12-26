@@ -103,8 +103,8 @@ fun DueCard(entry: RepeatingExpense) {
             ExpenseForm(
                 FormStart(entry.amountPaise, entry.note, entry.categoryId),
                 dateField = { DateChooser(date) { day = it.toString() } },
-            ) { paise, category, note ->
-                store.confirmRepeating(entry, paise, category.id, note, date)
+            ) { paise, category, note, forWhom ->
+                store.confirmRepeating(entry, paise, category.id, note, date, forWhom)
                 changing = false
             }
         }
@@ -170,8 +170,8 @@ private fun RepeatingDialog(entry: RepeatingExpense?, startDay: Int, close: () -
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         ExpenseForm(
-            entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }, openKeyboard = false,
-        ) { paise, category, note ->
+            entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }, openKeyboard = false, askFor = false,
+        ) { paise, category, note, _ ->
             val chosen = (day.toIntOrNull() ?: 0).also(MonthlyDue::requireDay)
             if (entry == null) {
                 store.addRepeating(paise, category.id, note, chosen)

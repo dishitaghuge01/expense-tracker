@@ -55,27 +55,33 @@ fun problemMessage(failure: Exception): String = when {
     failure.message == "SENSITIVE_LABEL" -> "Leave account numbers, phone numbers and UPI IDs out of the note."
     failure.message == "INVALID_LABEL" -> "Keep the note to one line of up to 80 characters."
     failure.message == "INVALID_DAY" -> "Enter a day from 1 to 31."
+    failure.message == "REFUND_TOO_LARGE" -> "That is more than is left of the expense."
+    failure.message == "REFUND_BEFORE_EXPENSE" -> "A refund can't be dated before its expense."
+    failure.message == "BELOW_REFUNDS" -> "The expense can't be less than what was refunded."
     failure.message == "FUTURE_DATE" -> "Pick today or an earlier date."
     else -> "That didn't save. Please try again."
 }
 
-data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?)
+data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?, val forWhom: String? = null)
 
 /**
  * Amount first, category last: tapping a category is the save button.
  * The caller adds its own [dateField], so one form serves single and repeating expenses.
+ * [askFor] is off where the answer could not be kept.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpenseForm(
-    start: FormStart? = null, openKeyboard: Boolean = start == null, dateField: @Composable () -> Unit = {},
-    save: suspend (paise: Long, category: CategoryChoice, note: String) -> Unit,
+    start: FormStart? = null, openKeyboard: Boolean = start == null, askFor: Boolean = true, dateField: @Composable () -> Unit = {},
+    save: suspend (paise: Long, category: CategoryChoice, note: String, forWhom: String) -> Unit,
 ) {
     val store = LocalContext.current.expenses
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var amount by rememberSaveable { mutableStateOf(start?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
+    var forWhom by rememberSaveable { mutableStateOf(start?.forWhom.orEmpty()) }
+    var people by remember { mutableStateOf<List<String>>(emptyList()) }
     var categories by remember { mutableStateOf<List<CategoryChoice>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -92,6 +98,17 @@ fun ExpenseForm(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!askFor) return@LaunchedEffect
+        try {
+            store.observeForLabels().collect { people = it.take(4) }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            // The categories above already report that saved expenses could not be opened.
+        }
+    }
+
     fun submit(category: CategoryChoice) {
         val paise = AmountInput.paise(amount)
         if (paise == null) {
@@ -104,7 +121,7 @@ fun ExpenseForm(
         problem = null
         scope.launch {
             try {
-                save(paise, category, note)
+                save(paise, category, note, forWhom)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -145,6 +162,20 @@ fun ExpenseForm(
             value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("Note (optional)") }, singleLine = true,
         )
+        if (askFor) {
+            OutlinedTextField(
+                value = forWhom, onValueChange = { forWhom = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Who it was for (optional)") }, singleLine = true,
+            )
+            if (people.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    people.forEach { person ->
+                        val chosen = person.equals(forWhom.trim(), ignoreCase = true)
+                        FilterChip(selected = chosen, onClick = { forWhom = if (chosen) "" else person }, label = { Text(person) })
+                    }
+                }
+            }
+        }
         dateField()
     }
 }

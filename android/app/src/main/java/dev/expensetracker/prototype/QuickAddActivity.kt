@@ -116,8 +116,8 @@ private fun QuickAddSheet(saved: Saved?, onSaved: (Saved) -> Unit, openHome: () 
                             Text("Add expense", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                             DueLink(openHome)
                         }
-                        ExpenseForm(dateField = { DateChooser(date) { day = it.toString() } }) { paise, category, note ->
-                            val id = store.add(paise, category.id, note, date)
+                        ExpenseForm(dateField = { DateChooser(date) { day = it.toString() } }) { paise, category, note, forWhom ->
+                            val id = store.add(paise, category.id, note, date, forWhom)
                             onSaved(Saved(id, "Saved ${Inr.formatPaise(paise)} · ${category.name}"))
                         }
                     }
