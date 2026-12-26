@@ -235,7 +235,8 @@ private fun HomeScreen(
             Modifier.padding(insets).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
+            // Keys keep an open section open when rows appear or disappear above it.
+            item(key = "month") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { shownMonth = month.minusMonths(1).toString() }) { Text("Earlier") }
                     TextButton(
@@ -251,8 +252,8 @@ private fun HomeScreen(
                 Text("Only what you have added. Private to this phone.", style = MaterialTheme.typography.bodySmall)
             }
             items(repeating.filter { it.isDue(today) }, key = { "due-${it.id}" }) { DueCard(it) }
-            items(view?.categories.orEmpty()) { CategoryRow(it) }
-            item {
+            items(view?.categories.orEmpty(), key = { "total-${it.categoryId}" }) { CategoryRow(it) }
+            item(key = "sections") {
                 TextButton(onClick = { showShortcuts = !showShortcuts }) {
                     Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
                 }
