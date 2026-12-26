@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -81,6 +83,7 @@ fun ExpenseForm(
     var amount by rememberSaveable { mutableStateOf(start?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
     var forWhom by rememberSaveable { mutableStateOf(start?.forWhom.orEmpty()) }
+    var choosingPerson by remember { mutableStateOf(false) }
     var people by remember { mutableStateOf<List<String>>(emptyList()) }
     var categories by remember { mutableStateOf<List<CategoryChoice>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -145,7 +148,7 @@ fun ExpenseForm(
         )
         // The message takes the hint's place, so the category buttons do not move under the finger.
         Text(
-            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save",
+            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save. The rest is optional.",
             color = if (problem == null) Color.Unspecified else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite },
@@ -158,21 +161,25 @@ fun ExpenseForm(
                 )
             }
         }
-        OutlinedTextField(
-            value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Note (optional)") }, singleLine = true,
-        )
-        if (askFor) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = forWhom, onValueChange = { forWhom = it.take(40) }, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Who it was for (optional)") }, singleLine = true,
+                value = note, onValueChange = { note = it }, modifier = Modifier.weight(1f),
+                label = { Text("Note") }, singleLine = true,
             )
-            if (people.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    people.forEach { person ->
-                        val chosen = person.equals(forWhom.trim(), ignoreCase = true)
-                        FilterChip(selected = chosen, onClick = { forWhom = if (chosen) "" else person }, label = { Text(person) })
-                    }
+            if (askFor) {
+                OutlinedTextField(
+                    value = forWhom, onValueChange = { forWhom = it.take(40) },
+                    modifier = Modifier.weight(1f).onFocusChanged { choosingPerson = it.isFocused },
+                    label = { Text("Who for") }, singleLine = true,
+                )
+            }
+        }
+        // Only while asked for, so the date stays in sight above the keyboard.
+        if (choosingPerson && people.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { person ->
+                    val chosen = person.equals(forWhom.trim(), ignoreCase = true)
+                    FilterChip(selected = chosen, onClick = { forWhom = if (chosen) "" else person }, label = { Text(person) })
                 }
             }
         }

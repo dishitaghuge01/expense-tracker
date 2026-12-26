@@ -42,14 +42,14 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
 | 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
 | 2g. Own categories | As described above. | Hiding or renaming never changes an amount, a total or an expense's category, and both survive a backup and restore. Built 26 December. |
-| 2h. Refunds, who it was for, search, weekly review | See “Personal additions” below. | A refund never exceeds its expense, counts in the month it arrives, and follows its expense when that is edited or deleted. Built 26 December, not yet tried on the phone. |
+| 2h. Refunds, who it was for, search, weekly review | See “Personal additions” below. | A refund never exceeds its expense, counts in the month it arrives, and follows its expense when that is edited or deleted. Built and tried on the phone 26 December. |
 | 2i. Shared ledger, server side | See “Family sharing” below. | Tests prove that a household is readable only by its members and an expense changeable only by its payer. Database built 26 December. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ### Personal additions, 26 December 2026
 
 - **Refunds.** “Got money back” on an expense. Several partial refunds are allowed. Each keeps a copy of the expense's note, category and person, updated with it. Deleting an expense deletes its refunds. Uses the existing `refundOfId`, so no Room schema change.
-- **Who it was for.** Optional, up to 40 characters, stored in the existing `beneficiaryLabel`, with the four most used offered as buttons. A repeating expense does not store it; it can be filled in through Change when one is due.
+- **Who it was for.** Optional, up to 40 characters, stored in the existing `beneficiaryLabel`, with the four most used offered as buttons while that box is in use. A repeating expense does not store it; it can be filled in through Change when one is due.
 - **Find expenses.** Words, category, person and month, with the total of what was found.
 - **Weekly review.** Monday to Sunday, the week before, each day, categories and this month's limits. The optional Sunday reminder is not built.
 - **Spreadsheet export** gained “For” and “Type” columns. Refunds are negative, so the column still adds up to the total on screen.
