@@ -27,6 +27,7 @@ internal object ManualEntry {
     /** Money back for [expense]. It carries the expense's details, so it can be found and totalled with it. */
     fun refund(expense: LocalTransactionEntity, amountPaise: Long, date: LocalDate, now: Instant) = expense.copy(
         id = UUID.randomUUID(), amountPaise = amountPaise, kind = TransactionKind.REFUND, reportDate = date,
-        occurredAt = null, observedAt = now, refundOfId = expense.id, localVersion = 1, createdAt = now, updatedAt = now,
+        occurredAt = null, observedAt = now, refundOfId = expense.id, localVersion = 1, sharedId = null, shareVersion = null,
+        shareState = "private", createdAt = now, updatedAt = now,
     )
 }

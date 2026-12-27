@@ -1,8 +1,8 @@
 # Local backend foundation (partial package 1)
 
 This is **host-only, local-only scaffolding**, not a completed backend or package-1
-checkpoint. Android is unchanged. There are no users, business tables, household
-features, auth/device leases, capture, billing, website or hosted deployment.
+checkpoint. It has the household database and the family API, tested with made-up
+people. There are no real users, device leases, billing, website or hosted deployment.
 Sales remain closed. Do not provision cloud services or use production data.
 
 ## Pinned tools and installation
@@ -175,6 +175,16 @@ bash ops/tooling/local-backend.sh reset
 deno task db:test         # pinned CLI: supabase test db, local by default in v3
 bash ops/tooling/local-backend.sh stop
 ```
+
+`deno task family:live` runs the family story through the API and the running local
+stack, with made-up people and sign-ins. It needs three rows in `auth.users` and the
+stack's own key in `LOCAL_DATABASE_KEY`; the backend workflow shows both steps. Run it
+once per `reset`, because it uses up the made-up people's tries at guessing a code.
+
+The served function needs `INVITE_CODE_KEY` (64 random hexadecimal digits) for
+everything under `/v1/me` and `/v1/households`. Without it, a signed-in request gets a
+503 and one without a sign-in still gets a 401. Locally it is not set, because
+local sign-in is switched off.
 
 `check`, `contracts` and `test` are cached-only/frozen after installation. Tests
 have bounded local read permissions only: no environment, network, subprocess,

@@ -164,9 +164,9 @@ class LedgerBackupDeviceTest {
         val kept = new.everything()
         old.store.makeBackup(password, backup)
         backup.inputStream().use { new.store.readBackup(it, copy) }
-        direct(copy, 4, { error("UNEXPECTED") }) { db ->
+        direct(copy, LocalLedgerDatabase.VERSION, { error("UNEXPECTED") }) { db ->
             db.execSQL("DROP TRIGGER local_transaction_amount_update")
-            db.execSQL("DROP TRIGGER detected_amount_date_immutable")
+            db.execSQL("DROP TRIGGER detected_payment_immutable")
             db.execSQL("PRAGMA foreign_keys = OFF")
             db.execSQL(damage)
         }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.Flow
 data class ObservationCommit(val inserted: Boolean, val transactionId: UUID?)
 
 @Dao
-abstract class LocalLedgerDao {
+abstract class LocalLedgerDao(private val database: LocalLedgerDatabase) {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertAccount(account: AccountAliasEntity)
 
@@ -162,19 +162,21 @@ abstract class LocalLedgerDao {
     open suspend fun recordRefund(expenseId: UUID, amountPaise: Long, date: LocalDate, at: Instant): Boolean {
         val expense = transaction(expenseId) ?: return false
         require(expense.kind == TransactionKind.EXPENSE && expense.status == TransactionStatus.CONFIRMED) { "NOT_AN_EXPENSE" }
-        require(expense.reasonCode == MANUAL_ENTRY && expense.sharedId == null) { "NOT_A_MANUAL_ENTRY" }
+        require(expense.reasonCode == MANUAL_ENTRY) { "NOT_A_MANUAL_ENTRY" }
         require(!date.isBefore(expense.reportDate)) { "REFUND_BEFORE_EXPENSE" }
         require(Inr.requireAmount(amountPaise) <= expense.amountPaise - refunds(expenseId).sumOf { it.amountPaise }) {
             "REFUND_TOO_LARGE"
         }
-        insertTransactionRow(ManualEntry.refund(expense, amountPaise, date, at))
+        val refund = ManualEntry.refund(expense, amountPaise, date, at)
+        insertTransactionRow(refund)
+        database.family().refundAdded(expense, refund)
         return true
     }
 
     @Query("""UPDATE local_transaction SET amountPaise = :amountPaise, merchantLabel = :label, categoryId = :categoryId,
         beneficiaryLabel = :forWhom, reportDate = :date, localVersion = localVersion + 1, updatedAt = :at
         WHERE id = :id AND localVersion = :expectedVersion AND localVersion < 9223372036854775807
-        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL AND refundOfId IS NULL""")
+        AND reasonCode = '$MANUAL_ENTRY' AND refundOfId IS NULL""")
     protected abstract suspend fun editManualRow(
         id: UUID, amountPaise: Long, label: String?, categoryId: UUID, forWhom: String?, date: LocalDate,
         expectedVersion: Long, at: Instant,
@@ -186,7 +188,7 @@ abstract class LocalLedgerDao {
         expenseId: UUID, label: String?, categoryId: UUID, forWhom: String?, at: Instant,
     )
 
-    /** Returns 0 for a stale version, a refund, a detected payment or an entry that is already shared. */
+    /** Returns 0 for a stale version, a refund or a detected payment. The household receives the correction too. */
     @Transaction
     open suspend fun editManual(
         id: UUID, amountPaise: Long, label: String?, categoryId: UUID, forWhom: String?, date: LocalDate,
@@ -195,26 +197,31 @@ abstract class LocalLedgerDao {
         Inr.requireAmount(amountPaise)
         label?.let { requireLabel(it, 80) }
         forWhom?.let { requireLabel(it, 40) }
+        val before = transaction(id) ?: return 0
         val refunds = refunds(id)
         require(refunds.sumOf { it.amountPaise } <= amountPaise) { "BELOW_REFUNDS" }
         require(refunds.none { it.reportDate.isBefore(date) }) { "REFUND_BEFORE_EXPENSE" }
         val changed = editManualRow(id, amountPaise, label, categoryId, forWhom, date, expectedVersion, at)
-        if (changed == 1) updateRefundDetails(id, label, categoryId, forWhom, at)
+        if (changed == 1) {
+            updateRefundDetails(id, label, categoryId, forWhom, at)
+            database.family().expenseEdited(before)
+        }
         return changed
     }
 
     @Query("""DELETE FROM local_transaction WHERE id = :id AND localVersion = :expectedVersion
-        AND reasonCode = '$MANUAL_ENTRY' AND sharedId IS NULL""")
+        AND reasonCode = '$MANUAL_ENTRY'""")
     protected abstract suspend fun deleteManualRow(id: UUID, expectedVersion: Long): Int
 
     @Query("DELETE FROM local_transaction WHERE refundOfId = :expenseId")
     protected abstract suspend fun deleteRefunds(expenseId: UUID)
 
-    /** An expense takes its refunds with it: money back for nothing would lower the total. */
+    /** An expense takes its refunds with it: money back for nothing would lower the total. Both leave the household too. */
     @Transaction
     open suspend fun deleteManual(id: UUID, expectedVersion: Long): Int {
         val row = transaction(id)
-        if (row == null || row.localVersion != expectedVersion || row.reasonCode != MANUAL_ENTRY || row.sharedId != null) return 0
+        if (row == null || row.localVersion != expectedVersion || row.reasonCode != MANUAL_ENTRY) return 0
+        for (shared in (refunds(id) + row).mapNotNull { it.sharedId }) database.family().queueRemoval(shared)
         deleteRefunds(id)
         return deleteManualRow(id, expectedVersion)
     }

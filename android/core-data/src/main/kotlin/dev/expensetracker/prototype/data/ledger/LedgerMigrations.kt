@@ -5,6 +5,29 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Additive migrations: every existing row, label, metadata value and trigger remains untouched. */
 object LedgerMigrations {
+    /** This phone's copy of the household starts empty. Written as Room exports it in 5.json. */
+    val FROM_4_TO_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_household (id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
+                memberId TEXT NOT NULL, cursor INTEGER NOT NULL, PRIMARY KEY(id))""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_member (id TEXT NOT NULL, alias TEXT NOT NULL, role TEXT NOT NULL,
+                PRIMARY KEY(id))""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_category (id TEXT NOT NULL, name TEXT NOT NULL, seedCode TEXT,
+                archived INTEGER NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(id))""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_budget (categoryId TEXT NOT NULL, month TEXT NOT NULL,
+                limitPaise INTEGER NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(categoryId, month))""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_transaction (id TEXT NOT NULL, payerMemberId TEXT NOT NULL,
+                kind TEXT NOT NULL, amountPaise INTEGER NOT NULL, reportDate TEXT NOT NULL, label TEXT, categoryId TEXT NOT NULL,
+                forWhom TEXT, refundOfId TEXT, version INTEGER NOT NULL, PRIMARY KEY(id))""")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_family_transaction_reportDate ON family_transaction (reportDate)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_family_transaction_refundOfId ON family_transaction (refundOfId)")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS family_outbox (position INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                mutationId TEXT NOT NULL, entity TEXT NOT NULL, itemKey TEXT NOT NULL, value TEXT, baseVersion INTEGER, refusal TEXT)""")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_family_outbox_mutationId ON family_outbox (mutationId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_family_outbox_itemKey ON family_outbox (itemKey)")
+        }
+    }
+
     /** Triggers for the new table are installed by [LedgerConstraints] on every open. */
     val FROM_3_TO_4: Migration = object : Migration(3, 4) {
         override fun migrate(db: SupportSQLiteDatabase) {
