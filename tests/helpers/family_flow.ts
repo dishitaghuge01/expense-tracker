@@ -1,3 +1,5 @@
+import pullSample from "../../fixtures/sync/pull.json" with { type: "json" };
+import pushSample from "../../fixtures/sync/push.json" with { type: "json" };
 import { assert, assertEquals } from "./assert.ts";
 import type { asPeople } from "./people.ts";
 
@@ -37,25 +39,38 @@ export async function familyFlow(call: ReturnType<typeof asPeople>): Promise<voi
   await refused([403, "FORBIDDEN"], 2, "PATCH", at, { name: "Mine" });
   assertEquals((await call(1, "PATCH", at, { name: "Our home" })).data.household.name, "Our home");
 
-  // Ravi shares an expense, and Asha's phone receives it.
+  // Ravi shares an expense and a refund, then takes the refund back. The phone's tests check that it writes exactly
+  // this sample, so what the phone sends is what the server accepts here.
   const start = (await call(1, "GET", `${at}/sync?limit=200`)).data;
   const groceries = start.changes.find((it: any) => it.value?.seedCode === "groceries").id;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-  const expense = { kind: "expense", amountPaise: 18600, reportDate: today, label: "दूध", categoryId: groceries, forWhom: "School" };
-  const shared = crypto.randomUUID();
-  const first = change("transaction", shared, 0, expense);
-  assertEquals((await call(2, "POST", `${at}/sync`, { mutations: [first] })).data.results[0].status, "applied");
+  const sent = JSON.parse(
+    JSON.stringify(pushSample).replaceAll("10000000-0000-4000-8000-000000000001", groceries).replaceAll("2026-12-26", today),
+  );
+  const [first, refund] = sent.mutations;
+  const [shared, expense] = [first.id, first.value];
+  const statuses = async () => (await call(2, "POST", `${at}/sync`, sent)).data.results.map((it: any) => it.status);
+  assertEquals(await statuses(), ["applied", "applied", "applied"]);
   // The reply got lost, so the phone sends it again.
-  assertEquals((await call(2, "POST", `${at}/sync`, { mutations: [first] })).data.results[0].status, "replayed");
+  assertEquals(await statuses(), ["replayed", "replayed", "replayed"]);
+  // Asha's phone receives it.
   const news = (await call(1, "GET", `${at}/sync?cursor=${start.nextCursor}`)).data;
   const ravi = (await call(2, "GET", "/me")).data.household.memberId;
-  assertEquals(news.changes.map((it: any) => [it.id, it.op, it.value]), [[shared, "upsert", { ...expense, payerMemberId: ravi, version: 1 }]]);
+  assertEquals(news.changes.map((it: any) => [it.id, it.op, it.value ?? null]), [
+    [shared, "upsert", { ...expense, payerMemberId: ravi, version: 1 }],
+    [refund.id, "delete", null],
+  ]);
   assertEquals([news.hasMore, news.nextCursor], [false, news.head]);
 
   // Nobody else can change it, and one refused change does not stop the next.
   const attempts = [change("transaction", shared, 1), change("budget", `${groceries}:${today.slice(0, 7)}`, 0, { limitPaise: 800000 })];
   const results = (await call(1, "POST", `${at}/sync`, { mutations: attempts })).data.results;
   assertEquals(results.map((it: any) => it.code ?? it.status), ["FORBIDDEN", "applied"]);
+  // Every kind of change has the fields of the sample that the phone's tests read.
+  const fields = (it: any) => `${it.entity} ${it.op} ${Object.keys(it).sort()} ${Object.keys(it.value ?? {}).sort()}`;
+  const everything = (await call(1, "GET", `${at}/sync?limit=200`)).data;
+  assertEquals(Object.keys(everything).sort(), Object.keys(pullSample.data).sort());
+  assertEquals([...new Set(everything.changes.map(fields))].sort(), pullSample.data.changes.map(fields).sort());
   const nothing = change("transaction", crypto.randomUUID(), 0, { ...expense, bankAccount: "x" });
   assertEquals((await call(2, "POST", `${at}/sync`, { mutations: [nothing] })).data.results[0].code, "INVALID_INPUT");
 

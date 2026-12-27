@@ -1,0 +1,40 @@
+{
+  "mutations": [
+    {
+      "mutationId": "30000000-0000-4000-8000-000000000001",
+      "entity": "transaction",
+      "operation": "upsert",
+      "id": "20000000-0000-4000-8000-000000000001",
+      "baseVersion": 0,
+      "value": {
+        "kind": "expense",
+        "amountPaise": 18600,
+        "reportDate": "2026-12-26",
+        "label": "दूध",
+        "categoryId": "10000000-0000-4000-8000-000000000001",
+        "forWhom": "School"
+      }
+    },
+    {
+      "mutationId": "30000000-0000-4000-8000-000000000002",
+      "entity": "transaction",
+      "operation": "upsert",
+      "id": "20000000-0000-4000-8000-000000000002",
+      "baseVersion": 0,
+      "value": {
+        "kind": "refund",
+        "amountPaise": 2000,
+        "reportDate": "2026-12-26",
+        "categoryId": "10000000-0000-4000-8000-000000000001",
+        "refundOfId": "20000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "mutationId": "30000000-0000-4000-8000-000000000003",
+      "entity": "transaction",
+      "operation": "delete",
+      "id": "20000000-0000-4000-8000-000000000002",
+      "baseVersion": 1
+    }
+  ]
+}

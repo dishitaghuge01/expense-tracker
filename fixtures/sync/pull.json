@@ -1,0 +1,49 @@
+{
+  "data": {
+    "changes": [
+      { "seq": "1", "entity": "household", "id": "00000000-0000-4000-8000-000000000001", "op": "upsert", "value": { "name": "घर" } },
+      {
+        "seq": "2",
+        "entity": "member",
+        "id": "40000000-0000-4000-8000-000000000001",
+        "op": "upsert",
+        "value": { "alias": "Ravi", "role": "member", "joinedAt": "2026-12-26T09:30:00.123456+00:00" }
+      },
+      {
+        "seq": "3",
+        "entity": "category",
+        "id": "10000000-0000-4000-8000-000000000001",
+        "op": "upsert",
+        "value": { "name": "Groceries", "seedCode": "groceries", "archived": false, "version": 1 }
+      },
+      {
+        "seq": "4",
+        "entity": "budget",
+        "id": "10000000-0000-4000-8000-000000000001:2026-12",
+        "op": "upsert",
+        "value": { "limitPaise": 800000, "version": 1 }
+      },
+      {
+        "seq": "5",
+        "entity": "transaction",
+        "id": "20000000-0000-4000-8000-000000000001",
+        "op": "upsert",
+        "value": {
+          "payerMemberId": "40000000-0000-4000-8000-000000000001",
+          "kind": "expense",
+          "amountPaise": 18600,
+          "reportDate": "2026-12-26",
+          "label": "दूध",
+          "categoryId": "10000000-0000-4000-8000-000000000001",
+          "forWhom": "School",
+          "version": 1
+        }
+      },
+      { "seq": "7", "entity": "transaction", "id": "20000000-0000-4000-8000-000000000002", "op": "delete" }
+    ],
+    "nextCursor": "7",
+    "hasMore": false,
+    "head": "7"
+  },
+  "requestId": "50000000-0000-4000-8000-000000000001"
+}
