@@ -43,7 +43,8 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
 | 2g. Own categories | As described above. | Hiding or renaming never changes an amount, a total or an expense's category, and both survive a backup and restore. Built 26 December. |
 | 2h. Refunds, who it was for, search, weekly review | See “Personal additions” below. | A refund never exceeds its expense, counts in the month it arrives, and follows its expense when that is edited or deleted. Built and tried on the phone 26 December. |
-| 2i. Shared ledger, server side | See “Family sharing” below. | Tests prove that a household is readable only by its members and an expense changeable only by its payer. Database built 26 December. |
+| 2i. Shared ledger, server side | See “Family sharing” below. | Tests prove that a household is readable only by its members and an expense changeable only by its payer. Database built 26 December, API 27 December. |
+| 2j. Shared ledger, phone side | See “Family sharing” below. No screens and no internet yet. | Phone tests prove that a lost reply never counts twice, work done offline arrives in order, and being removed keeps the person's own expenses. Built 27 December, with all 66 storage tests passing on the owner's phone. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ### Personal additions, 26 December 2026
@@ -64,7 +65,25 @@ The owner asked to start this before the two-week trial. The database is in `sup
 - Names follow the app: `label` for merchant, `for_whom` for beneficiary.
 - An owner who is the last member and leaves erases the household.
 
-Still to build: the API (sign-in check, invite codes), Google sign-in, the household cache and outbox on the phone, and the family screens. **Before anyone outside the test uses it:** device sessions, fresh sign-in for sensitive actions, ownership transfer, account deletion, 24-month pruning and licences. Child accounts are not decided and remain out of scope.
+**The API**, built 27 December 2026 in `supabase/functions/api/` (`family.ts`, `sign_in.ts`, `database.ts`), wins over section 5 where they differ:
+
+- Addresses under `/v1`: GET and PATCH `/me`; POST `/households`, `/households/join`; PATCH `/households/{id}`; POST `/households/{id}/leave`, `/households/{id}/invites`; DELETE `/households/{id}/invites/{id}`, `/households/{id}/members/{id}`; GET and POST `/households/{id}/sync`.
+- Every request needs a current Supabase sign-in token, checked against the project's public ES256 key. The hosted project must use an ES256 signing key, not the old shared secret. The person is always taken from the token, never from the request.
+- Invite codes are 16 letters and digits, 80 random bits, shown once. Only an HMAC of the code is stored, made with the secret `INVITE_CODE_KEY` (64 random hexadecimal digits, a function secret, never in the repository). Changing it cancels open invites.
+- There is no `Idempotency-Key`. Changes carry their own IDs, and after a lost reply to anything else the phone asks `/me` what happened.
+- Unknown fields, unknown query names and bodies over 256 KiB are refused. Errors are short codes; PostgreSQL's text is neither returned nor logged.
+
+**On the phone**, built 27 December 2026 without screens, in `core-data` (`Family*.kt`). Room schema 5 adds six `family_*` tables and changes no existing one:
+
+- Sharing an expense gives it a second, random ID. Its own ID, its personal category and anything not shared stay on the phone. Refunds are shared with their expense, and corrections and deletions follow by themselves.
+- Changes wait in a queue saved together with the expense. One that was already sent is repeated exactly until it is answered, so it cannot count twice. A refused one waits for the user without blocking the rest.
+- If the same expense was changed elsewhere, the latest correction made on this phone wins.
+- Backups leave the household out, because it holds other people's expenses. Known limit: after restoring an older backup, a shared expense can show an older amount on this phone than in the household, until it is next corrected.
+- The app has **no internet permission yet**. The connection itself comes with sign-in, and nothing in the app calls this code until then.
+
+`fixtures/sync/` holds the messages both sides must agree on: the phone's tests check that it writes and reads exactly these, and the server's tests send them to a real database.
+
+Still to build: Google sign-in and the connection, running the sync in the background, and the family screens. **Before anyone outside the test uses it:** device sessions, fresh sign-in for sensitive actions, ownership transfer, account deletion, 24-month pruning and licences. Child accounts are not decided and remain out of scope.
 
 ## 1. System layout and environments
 

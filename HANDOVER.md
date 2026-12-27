@@ -1,6 +1,6 @@
 # Session handover — read before resuming
 
-## 1. Current state and owner decisions (26 December 2026)
+## 1. Current state and owner decisions (27 December 2026)
 
 This section is current. Everything after it is the November record, kept for reference; where they differ, this wins.
 
@@ -16,7 +16,9 @@ This section is current. Everything after it is the November record, kept for re
 **In `main`** since 26 December through pull request 1 (app 0.8.0, version code 11). UI work is on branch `feat/ui-design`. Newer work is on `feat/family`, which includes it:
 
 - **App 0.9.0 (version code 12):** refunds, who an expense was for, find expenses and weekly review. 112 JVM tests, lint and debug and release builds pass. On the vivo, 26 December: all 56 Android storage tests passed, and 0.9.0 was installed over 0.8.0. Seen working there with made-up entries, since removed: saving who an expense was for and the name suggestions; a partial refund, one that was too large, and lowering an expense below its refund; the month total after a refund; the weekly review and the week before; finding by word, person and amount; opening a refund's expense; deleting an expense with its refund. Not tried on screen: a refund in a later month than its expense, more than one refund on an expense, removing a refund on its own, and the export with refunds (all covered by the storage tests). The screens stay plain until the owner starts the UI step.
-- **Family database:** households, invites, shared expenses, categories and limits, with tests. Nothing uses it yet. The next step is the API, then Google sign-in, which needs the owner to create a Supabase project and a Google sign-in client. See “Family sharing” in [buildplan.md](buildplan.md).
+- **Family server (27 December):** the database, and now the API with sign-in checks, invite codes and syncing. Nothing is hosted. A story of three made-up people runs through the API against a real local Supabase in the backend workflow (`gh workflow run backend.yml --ref feat/family`). Deliberately breaking 11 checks made the tests fail each time.
+- **Family sync on the phone (27 December):** Room schema 5, a queue of changes and the sync itself, without screens and without internet permission, in app 0.9.1 (version code 13). 117 JVM tests, lint and debug and release builds pass. All 66 Android storage tests passed on the vivo, ten of them new: syncing two made-up phones with a made-up server, and upgrading a version 4 database. The first run failed in six tests, all because of the tests themselves: old version numbers, an old trigger name, and a made-up server that checked things in another order than the real one. The phone has not yet exchanged anything with a real server. **Not done:** installing 0.9.1 over 0.9.0 on the vivo, which still has 0.9.0.
+- **Next for family sharing:** Google sign-in, which needs the owner to create a Supabase project and a Google sign-in client. Then the connection and the screens. See “Family sharing” in [buildplan.md](buildplan.md).
 
 - Quick-entry pop-up, “Add expense” launcher icon, Quick Settings tile, widget, and a home screen with month total, categories, list, edit and delete.
 - Typed expenses are stored in the existing encrypted database, which the app now opens for the first time. See the scope change in [buildplan.md](buildplan.md) for the design.
