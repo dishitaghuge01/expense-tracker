@@ -4,6 +4,7 @@
     "npm:@apidevtools/swagger-parser@13.1.0": "13.1.0_openapi-types@12.1.3",
     "npm:ajv-formats@3.0.1": "3.0.1_ajv@8.20.0",
     "npm:ajv@8.20.0": "8.20.0",
+    "npm:jose@6.3.1": "6.3.1",
     "npm:js-yaml@5.5.0": "5.5.0"
   },
   "npm": {
@@ -74,6 +75,9 @@
     },
     "fast-uri@3.1.9": {
       "integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ=="
+    },
+    "jose@6.3.1": {
+      "integrity": "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="
     },
     "js-yaml@5.5.0": {
       "integrity": "sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg==",

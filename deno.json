@@ -12,9 +12,10 @@
   },
   "nodeModulesDir": "none",
   "tasks": {
-    "check": "deno check --cached-only supabase/functions/api/*.ts contracts/*.ts ops/tooling/*.ts",
+    "check": "deno check --cached-only supabase/functions/api/*.ts contracts/*.ts ops/tooling/*.ts tests/*.ts",
     "test": "deno test --cached-only --no-prompt --allow-read=contracts,fixtures,supabase/config.toml,supabase/functions,ops/release supabase/functions contracts",
     "contracts": "deno run --cached-only --no-prompt --allow-read=contracts,fixtures/release,supabase/functions/api/release.local.json ops/tooling/validate-contracts.ts",
+    "family:live": "deno run --cached-only --no-prompt --allow-net=127.0.0.1:54321 --allow-env=LOCAL_DATABASE_KEY tests/family_live.ts",
     "db:test": "bash ops/tooling/local-backend.sh test"
   }
 }
