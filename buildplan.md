@@ -79,11 +79,19 @@ The owner asked to start this before the two-week trial. The database is in `sup
 - Changes wait in a queue saved together with the expense. One that was already sent is repeated exactly until it is answered, so it cannot count twice. A refused one waits for the user without blocking the rest.
 - If the same expense was changed elsewhere, the latest correction made on this phone wins.
 - Backups leave the household out, because it holds other people's expenses. Known limit: after restoring an older backup, a shared expense can show an older amount on this phone than in the household, until it is next corrected.
-- The app has **no internet permission yet**. The connection itself comes with sign-in, and nothing in the app calls this code until then.
+- Nothing in the app shares or syncs an expense yet. That comes with the family screens.
+
+**Sign-in and connection**, built 28 December 2026:
+
+- The home screen has a plain “Family sharing” section: sign in with Google, check the connection, sign out. Google's own window opens through Credential Manager. Google's proof goes to Supabase, which returns a sign-in that lasts an hour and is renewed by itself. A random number ties the proof to this one request.
+- `FamilyAccount` adds the sign-in to every request, renews it one at a time because a renewal can be used only once, and keeps it when there is no internet or the server is in trouble. Only a refusal ends it. It is stored in one file encrypted with a Keystore key, outside every backup.
+- Internet access is one permission and one class, `Https.kt`, which accepts only HTTPS and follows no redirects. The boundary check enforces both. Personal expenses never use it.
+- If someone else signs in on the same phone, or a person joins the household again, the earlier copy and its unsent changes are dropped. The server gives every stay its own member ID.
+- The server address, public key and Google client ID are in `android/family.properties`, which Git ignores. Without it the app builds with family sharing left out. See [the hosted server's runbook](ops/runbooks/hosted-family.md).
 
 `fixtures/sync/` holds the messages both sides must agree on: the phone's tests check that it writes and reads exactly these, and the server's tests send them to a real database.
 
-Still to build: Google sign-in and the connection, running the sync in the background, and the family screens. **Before anyone outside the test uses it:** device sessions, fresh sign-in for sensitive actions, ownership transfer, account deletion, 24-month pruning and licences. Child accounts are not decided and remain out of scope.
+Still to build: running the sync, in the background too, and the family screens. **Before anyone outside the test uses it:** device sessions, fresh sign-in for sensitive actions, ownership transfer, account deletion, 24-month pruning and licences. Child accounts are not decided and remain out of scope.
 
 ## 1. System layout and environments
 
