@@ -13,6 +13,8 @@
 .kotlin/
 **/build/
 local.properties
+# The app's own server address; see family.properties.example
+android/family.properties
 .idea/
 *.iml
 

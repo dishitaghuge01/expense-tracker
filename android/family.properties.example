@@ -1,0 +1,5 @@
+# Copy to family.properties, which Git ignores. Without it the app builds with family sharing left out.
+# None of these is a secret, because every copy of the app contains them. Never put a secret key here.
+url=https://PROJECT.supabase.co
+publicKey=sb_publishable_...
+googleWebClient=....apps.googleusercontent.com

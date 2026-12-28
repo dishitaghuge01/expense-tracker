@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
     private var timePicker: TimePickerDialog? = null
     private val reminder by lazy { EveningReminder(this) }
     private var reminderState by mutableStateOf(ReminderState(false, LocalTime.MIDNIGHT, false))
+    private val familySignIn by lazy { (application as ExpenseApplication).family?.let { FamilySignIn(this, it) } }
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { readReminder() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications, backup, export) {
                             LockRow(lock, ::setLock)
                             ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
+                            familySignIn?.let { FamilySection(it) }
                         }
                     }
                 }
