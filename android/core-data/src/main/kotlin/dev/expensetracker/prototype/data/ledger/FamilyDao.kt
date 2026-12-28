@@ -195,13 +195,17 @@ abstract class FamilyDao(private val database: LocalLedgerDatabase) {
 
     // ---- What the server says.
 
-    /** Notes where this person belongs. A household they left or were removed from disappears from this phone. */
+    /**
+     * Notes where this person belongs. A household they left or were removed from disappears from this phone. So does the
+     * copy of someone else who used this phone, or of an earlier stay: each has its own member ID.
+     */
     @Transaction
     open suspend fun belongTo(now: FamilyMe.Household?) {
         val before = household()
-        if (before != null && before.id.toString() != now?.id) forget()
+        val same = before != null && before.id.toString() == now?.id && before.memberId.toString() == now.memberId
+        if (before != null && !same) forget()
         if (now == null) return
-        val cursor = before?.takeIf { it.id.toString() == now.id }?.cursor ?: 0
+        val cursor = if (same) before!!.cursor else 0
         put(FamilyHouseholdEntity(UUID.fromString(now.id), now.name, now.role, UUID.fromString(now.memberId), cursor))
     }
 

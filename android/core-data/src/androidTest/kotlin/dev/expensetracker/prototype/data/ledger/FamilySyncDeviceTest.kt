@@ -185,6 +185,23 @@ class FamilySyncDeviceTest {
         }
     }
 
+    @Test fun anotherPersonOnTheSamePhoneNeverSendsWhatTheFirstOneLeft() = withFamily { server, ravi, asha ->
+        val milk = ravi.buy(18_600, "Milk")
+        ravi.family.share(milk, UUID.fromString(server.groceries))
+        ravi.sync()
+        val waiting = ravi.buy(4_500, "Bread")
+        ravi.family.share(waiting, UUID.fromString(server.groceries))
+        // Meera is in the same household and signs in on Ravi's phone.
+        FamilySync(ravi.family, server.join("Meera")).sync()
+        assertTrue(ravi.waiting().isEmpty())
+        assertEquals(listOf("Milk"), server.expenses().values.map { it["label"]?.jsonPrimitive?.content })
+        assertEquals(setOf("Milk" to 18_600L), ravi.sees())
+        // What was typed on this phone stays, no longer tied to anyone's sharing.
+        assertEquals(listOf("private", "private"), listOf(milk, waiting).map { ravi.row(it).shareState })
+        asha.sync()
+        assertEquals(setOf("Milk" to 18_600L), asha.sees())
+    }
+
     @Test fun aCopyAheadOfTheServerIsFetchedAgainFromTheStart() = withFamily { server, ravi, asha ->
         val kept = ravi.buy(1_000, "Kept")
         ravi.family.share(kept, UUID.fromString(server.groceries))

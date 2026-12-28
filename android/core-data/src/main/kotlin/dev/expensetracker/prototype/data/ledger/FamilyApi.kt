@@ -11,10 +11,7 @@ import kotlinx.serialization.json.JsonObject
 
 data class FamilyReply(val status: Int, val body: String)
 
-/**
- * Carries one request to the family API and adds the sign-in. The app has no internet permission until sign-in exists,
- * so nothing implements this yet except tests.
- */
+/** Carries one request to the family API and adds the sign-in. [FamilyAccount] is the real one. */
 fun interface FamilyConnection {
     suspend fun call(method: String, path: String, body: String?): FamilyReply
 }
