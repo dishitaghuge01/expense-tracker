@@ -49,7 +49,7 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2l. Syncing | See “Syncing” below. **Built 29 December, tried offline and with the app closed 30 December.** | A shared expense reaches the server by itself after saving, after being offline, and after the app was closed. |
 | 2m. Plain family screens | See “Syncing” below. **Built 29 December, tried by two people 30 December.** | Everything in the two-person test can be done on the screen. |
 | 2n. Two-person test | Two Google accounts, made-up expenses, the test server. **Passed 30 December with app 0.11.1.** | Both see the same total after sharing, correcting, refunding, taking back and leaving. Nothing private arrives. |
-| 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
+| 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | **Quick entry built 30 December.** Before the first Play upload the owner also settles the app's name and its permanent application ID. The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
 
 ### Personal additions, 26 December 2026
 
