@@ -5,6 +5,7 @@ Uses synthetic in-memory SQLite DDL only. Never opens an app database.
 from pathlib import Path
 import hashlib
 import json
+import re
 import sqlite3
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -153,6 +154,7 @@ with sqlite3.connect(":memory:") as connection:
         assert all(row[3] == 1 for row in info if row[5] > 0), f"Non-null primary key required: {table}"
 v4_path = path.with_name("4.json")
 assert v4_path.is_file(), "Generate and review Room schema 4.json before integration validation"
+assert hashlib.sha256(v4_path.read_bytes()).hexdigest() == "3952de8bb4573914986f3ebd7994d9a3112eba42757658d97d68dba0f640594b", "Preserve the committed v4 export"
 v4 = json.loads(v4_path.read_text(encoding="utf-8"))["database"]
 assert v4["version"] == 4
 v4_entities = {entity["tableName"]: entity for entity in v4["entities"]}
@@ -175,4 +177,47 @@ with sqlite3.connect(":memory:") as connection:
         for index in entity.get("indices", []):
             connection.execute(index["createSql"].replace("${TABLE_NAME}", table))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print("Exported v1/v2/v3/v4 Room schema checks passed; native Android encryption, migrations and runtime callbacks/triggers remain separate.")
+v5_path = path.with_name("5.json")
+assert v5_path.is_file(), "Generate and review Room schema 5.json before integration validation"
+v5 = json.loads(v5_path.read_text(encoding="utf-8"))["database"]
+assert v5["version"] == 5
+v5_entities = {entity["tableName"]: entity for entity in v5["entities"]}
+family = {
+    "family_household": ("id name role memberId cursor", {"cursor"}, set()),
+    "family_member": ("id alias role", set(), set()),
+    "family_category": ("id name seedCode archived version", {"archived", "version"}, {"seedCode"}),
+    "family_budget": ("categoryId month limitPaise version", {"limitPaise", "version"}, set()),
+    "family_transaction": ("id payerMemberId kind amountPaise reportDate label categoryId forWhom refundOfId version",
+                           {"amountPaise", "version"}, {"label", "forWhom", "refundOfId"}),
+    "family_outbox": ("position mutationId entity itemKey value baseVersion refusal", {"position", "baseVersion"},
+                      {"value", "baseVersion", "refusal"}),
+}
+assert v5_entities.keys() == v4_entities.keys() | family.keys(), "Unreviewed v5 table"
+for table in v4_entities:
+    assert v5_entities[table] == v4_entities[table], f"Additive migration must preserve v4 table: {table}"
+for table, (names, integers, nullable) in family.items():
+    fields = {field["columnName"]: field for field in v5_entities[table]["fields"]}
+    assert fields.keys() == set(names.split()), f"Unreviewed v5 fields: {table}"
+    for column, field in fields.items():
+        assert field["affinity"] == ("INTEGER" if column in integers else "TEXT"), f"Unexpected affinity: {table}.{column}"
+        assert field.get("notNull", False) == (column not in nullable), f"Unexpected nullability: {table}.{column}"
+    assert v5_entities[table].get("foreignKeys", []) == [], "The household copy must not depend on arrival order"
+
+# The hand-written upgrade must give exactly the tables of a new install, column for column and index for index.
+source = (ROOT / "android/core-data/src/main/kotlin/dev/expensetracker/prototype/data/ledger/LedgerMigrations.kt").read_text(encoding="utf-8")
+upgrade = source[source.index("FROM_4_TO_5"):source.index("FROM_3_TO_4")]
+statements = [a or b for a, b in re.findall(r'db\.execSQL\((?:"""(.*?)"""|"(.*?)")\)', upgrade, re.S)]
+def shape(connection, table):
+    indexes = connection.execute(f"SELECT name, \"unique\", origin FROM pragma_index_list('{table}') ORDER BY name").fetchall()
+    return (connection.execute(f"SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info('{table}')").fetchall(),
+            [(index, connection.execute(f"SELECT name FROM pragma_index_info('{index[0]}')").fetchall()) for index in indexes],
+            "AUTOINCREMENT" in connection.execute("SELECT sql FROM sqlite_master WHERE name = ?", (table,)).fetchone()[0])
+with sqlite3.connect(":memory:") as fresh, sqlite3.connect(":memory:") as upgraded:
+    for statement in statements:
+        upgraded.execute(statement)
+    for table in family:
+        fresh.execute(v5_entities[table]["createSql"].replace("${TABLE_NAME}", table))
+        for index in v5_entities[table].get("indices", []):
+            fresh.execute(index["createSql"].replace("${TABLE_NAME}", table))
+        assert shape(fresh, table) == shape(upgraded, table), f"The upgrade differs from a new install: {table}"
+print("Exported v1 to v5 Room schema checks passed; native Android encryption, migrations and runtime callbacks/triggers remain separate.")

@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The first is for the optional evening reminder and monthly limit alerts, and is asked for
          when either is turned on. The second lets the daily reminder survive a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Shows Android's own unlock prompt for the app lock. Granted silently; gives no access to fingerprints. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Only for family sharing, and only after signing in. Granted silently. Personal expenses never use it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the system wait for internet before it syncs in the background. Granted silently. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Added by Google's sign-in library for older phones. The app uses Android's own prompt instead. -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
 
     <application
         android:name=".ExpenseApplication"
@@ -68,6 +75,11 @@
 
         <service
             android:name=".ReminderJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".FamilySyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>

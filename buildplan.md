@@ -42,7 +42,71 @@ Follows the same section in the [PRD](prd.md) and overrides anything below that 
 | 2e. Spreadsheet export | As described above. | The exported expenses add up to the total on the screen, and the no-password warning is shown before saving. Built 25 December. |
 | 2f. App lock | As described above. | No amount, note or total is readable while locked, quick entry works without unlocking, and a file saved while the lock came on still reports its result. Built 26 December. |
 | 2g. Own categories | As described above. | Hiding or renaming never changes an amount, a total or an expense's category, and both survive a backup and restore. Built 26 December. |
+| 2h. Refunds, who it was for, search, weekly review | See “Personal additions” below. | A refund never exceeds its expense, counts in the month it arrives, and follows its expense when that is edited or deleted. Built and tried on the phone 26 December. |
+| 2i. Shared ledger, server side | See “Family sharing” below. | Tests prove that a household is readable only by its members and an expense changeable only by its payer. Database built 26 December, API 27 December. |
+| 2j. Shared ledger, phone side | See “Family sharing” below. No screens and no internet yet. | Phone tests prove that a lost reply never counts twice, work done offline arrives in order, and being removed keeps the person's own expenses. Built 27 December, with all 66 storage tests passing on the owner's phone. |
+| 2k. Sign-in and connection | See “Family sharing” below. | A person signs in on a real phone and the hosted server recognises them. Built 28 December; confirmed by the owner on the OnePlus 7 on 29 December. |
+| 2l. Syncing | See “Syncing” below. **Built 29 December, tried offline and with the app closed 30 December.** | A shared expense reaches the server by itself after saving, after being offline, and after the app was closed. |
+| 2m. Plain family screens | See “Syncing” below. **Built 29 December, tried by two people 30 December.** | Everything in the two-person test can be done on the screen. |
+| 2n. Two-person test | Two Google accounts, made-up expenses, the test server. **Passed 30 December with app 0.11.1.** | Both see the same total after sharing, correcting, refunding, taking back and leaving. Nothing private arrives. |
 | 3. UI design | Choose a direction from two or three mock-ups before coding. Then colours, type, app icon and name, light and dark; quick entry first, then home, budgets, repeating entries, settings and first-run setup. | The owner approves the screens on the phone. Adding an expense takes no more taps than before. Text at 200%, screen reader, contrast and 48 dp touch targets pass. |
+
+### Personal additions, 26 December 2026
+
+- **Refunds.** “Got money back” on an expense. Several partial refunds are allowed. Each keeps a copy of the expense's note, category and person, updated with it. Deleting an expense deletes its refunds. Uses the existing `refundOfId`, so no Room schema change.
+- **Who it was for.** Optional, up to 40 characters, stored in the existing `beneficiaryLabel`, with the four most used offered as buttons while that box is in use. A repeating expense does not store it; it can be filled in through Change when one is due.
+- **Find expenses.** Words, category, person and month, with the total of what was found.
+- **Weekly review.** Monday to Sunday, the week before, each day, categories and this month's limits. The optional Sunday reminder is not built.
+- **Spreadsheet export** gained “For” and “Type” columns. Refunds are negative, so the column still adds up to the total on screen.
+
+### Family sharing, 26 December 2026
+
+The owner asked to start this before the two-week trial. The database is in `supabase/migrations/20261226000100_household_ledger.sql`. It wins over sections 3, 5 and 6 where they differ:
+
+- Amount and date of a shared expense **can** be corrected by its payer, because expenses are typed. The kind and refund link stay fixed.
+- One `changes` row per item, holding only its latest change number, replaces the append-only log, snapshots, `min_cursor` and `withdrawn_share_ids`. Reading from 0 always gives a complete copy.
+- There is no `state` for reversed payments; that belonged to SMS capture.
+- Names follow the app: `label` for merchant, `for_whom` for beneficiary.
+- An owner who is the last member and leaves erases the household.
+
+**The API**, built 27 December 2026 in `supabase/functions/api/` (`family.ts`, `sign_in.ts`, `database.ts`), wins over section 5 where they differ:
+
+- Addresses under `/v1`: GET and PATCH `/me`; POST `/households`, `/households/join`; PATCH `/households/{id}`; POST `/households/{id}/leave`, `/households/{id}/invites`; DELETE `/households/{id}/invites/{id}`, `/households/{id}/members/{id}`; GET and POST `/households/{id}/sync`.
+- Every request needs a current Supabase sign-in token, checked against the project's public ES256 key. The hosted project must use an ES256 signing key, not the old shared secret. The person is always taken from the token, never from the request.
+- Invite codes are 16 letters and digits, 80 random bits, shown once. Only an HMAC of the code is stored, made with the secret `INVITE_CODE_KEY` (64 random hexadecimal digits, a function secret, never in the repository). Changing it cancels open invites.
+- There is no `Idempotency-Key`. Changes carry their own IDs, and after a lost reply to anything else the phone asks `/me` what happened.
+- Unknown fields, unknown query names and bodies over 256 KiB are refused. Errors are short codes; PostgreSQL's text is neither returned nor logged.
+
+**On the phone**, built 27 December 2026 without screens, in `core-data` (`Family*.kt`). Room schema 5 adds six `family_*` tables and changes no existing one:
+
+- Sharing an expense gives it a second, random ID. Its own ID, its personal category and anything not shared stay on the phone. Refunds are shared with their expense, and corrections and deletions follow by themselves.
+- Changes wait in a queue saved together with the expense. One that was already sent is repeated exactly until it is answered, so it cannot count twice. A refused one waits for the user without blocking the rest.
+- If the same expense was changed elsewhere, the latest correction made on this phone wins.
+- Backups leave the household out, because it holds other people's expenses. Known limit: after restoring an older backup, a shared expense can show an older amount on this phone than in the household, until it is next corrected.
+
+**Sign-in and connection**, built 28 December 2026:
+
+- The home screen has a plain “Family sharing” section: sign in with Google, open the family page, sign out. Google's own window opens through Credential Manager. Google's proof goes to Supabase, which returns a sign-in that lasts an hour and is renewed by itself. A random number ties the proof to this one request.
+- `FamilyAccount` adds the sign-in to every request, renews it one at a time because a renewal can be used only once, and keeps it when there is no internet or the server is in trouble. Only a refusal ends it. It is stored in one file encrypted with a Keystore key, outside every backup.
+- Internet access is one permission and one class, `Https.kt`, which accepts only HTTPS and follows no redirects. The boundary check enforces both. Personal expenses never use it.
+- If someone else signs in on the same phone, or a person joins the household again, the earlier copy and its unsent changes are dropped. The server gives every stay its own member ID.
+- The server address, public key and Google client ID are in `android/family.properties`, which Git ignores. Without it the app builds with family sharing left out. See [the hosted server's runbook](ops/runbooks/hosted-family.md).
+
+`fixtures/sync/` holds the messages both sides must agree on: the phone's tests check that it writes and reads exactly these, and the server's tests send them to a real database.
+
+**Syncing and plain screens**, built 29 December 2026 in app 0.11.0:
+
+- **What is shared.** Private by default. Quick entry gets a “Share with family” switch, shown only to someone in a family and off for every new expense. An existing expense can be shared or taken back from its own window. Saving never waits for the internet.
+- **When it syncs.** When the app opens, at most once a minute; a few seconds after a shared expense is added or changed, once Undo has gone; when the person taps Refresh; and in the background about every 30 minutes when there is internet. Phones delay background work, so the screen says when it last synced. This uses `JobScheduler`, like the evening reminder, instead of the WorkManager named in section 1. It needs the silent `ACCESS_NETWORK_STATE` permission.
+- **When it fails.** No internet or a busy server: wait longer each time, from 15 seconds to 30 minutes. An ended sign-in or a lost family: stop and say so. A refused expense is shown to its author with the reason and blocks nothing else.
+- **Plain screens.** Your name in the family; create a family; make an invite code; join with a code; members; the family's expenses and month total; what is still waiting to be sent; leave the family. Leaving warns that your shared expenses are taken back.
+- **How.** `Family` in `core-data` is what the screens use; `ExpenseStore.family()` makes it, because both use one database. `FamilySyncing` in `app` decides when to sync. Creating, joining, leaving and removing change only the server, and a sync follows even when they fail, so a lost reply clears itself up.
+- **Waiting longer each time** is left to the system for a change that could not be sent: from 15 seconds, doubling. The half-hourly job runs next to it, so nothing waits much longer than 30 minutes with internet.
+- **Category.** A shared expense goes under the family's version of its category, or “Other” when the family has none. The person's own category stays as it is.
+- **A new expense with the switch on** is saved and shared together, or not at all.
+- Not in this step: family budgets and categories on the screen, notifications about other people's expenses, and child accounts, which are not decided. Until they are, a parent sees only what a child chooses to share.
+
+**Before anyone outside the test uses it:** device sessions, fresh sign-in for sensitive actions, ownership transfer, account deletion, 24-month pruning and licences. Child accounts are not decided and remain out of scope.
 
 ## 1. System layout and environments
 

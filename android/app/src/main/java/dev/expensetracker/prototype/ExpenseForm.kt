@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,27 +57,36 @@ fun problemMessage(failure: Exception): String = when {
     failure.message == "SENSITIVE_LABEL" -> "Leave account numbers, phone numbers and UPI IDs out of the note."
     failure.message == "INVALID_LABEL" -> "Keep the note to one line of up to 80 characters."
     failure.message == "INVALID_DAY" -> "Enter a day from 1 to 31."
+    failure.message == "REFUND_TOO_LARGE" -> "That is more than is left of the expense."
+    failure.message == "REFUND_BEFORE_EXPENSE" -> "A refund can't be dated before its expense."
+    failure.message == "BELOW_REFUNDS" -> "The expense can't be less than what was refunded."
+    failure.message == "CATEGORY_UNAVAILABLE" || failure.message == "NO_HOUSEHOLD" ->
+        "The family's list isn't on this phone yet. Open Family and tap Refresh, or save without sharing."
     failure.message == "FUTURE_DATE" -> "Pick today or an earlier date."
     else -> "That didn't save. Please try again."
 }
 
-data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?)
+data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?, val forWhom: String? = null)
 
 /**
  * Amount first, category last: tapping a category is the save button.
  * The caller adds its own [dateField], so one form serves single and repeating expenses.
+ * [askFor] is off where the answer could not be kept.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpenseForm(
-    start: FormStart? = null, openKeyboard: Boolean = start == null, dateField: @Composable () -> Unit = {},
-    save: suspend (paise: Long, category: CategoryChoice, note: String) -> Unit,
+    start: FormStart? = null, openKeyboard: Boolean = start == null, askFor: Boolean = true, dateField: @Composable () -> Unit = {},
+    save: suspend (paise: Long, category: CategoryChoice, note: String, forWhom: String) -> Unit,
 ) {
     val store = LocalContext.current.expenses
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var amount by rememberSaveable { mutableStateOf(start?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
+    var forWhom by rememberSaveable { mutableStateOf(start?.forWhom.orEmpty()) }
+    var choosingPerson by remember { mutableStateOf(false) }
+    var people by remember { mutableStateOf<List<String>>(emptyList()) }
     var categories by remember { mutableStateOf<List<CategoryChoice>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -92,6 +103,17 @@ fun ExpenseForm(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!askFor) return@LaunchedEffect
+        try {
+            store.observeForLabels().collect { people = it.take(4) }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            // The categories above already report that saved expenses could not be opened.
+        }
+    }
+
     fun submit(category: CategoryChoice) {
         val paise = AmountInput.paise(amount)
         if (paise == null) {
@@ -104,7 +126,7 @@ fun ExpenseForm(
         problem = null
         scope.launch {
             try {
-                save(paise, category, note)
+                save(paise, category, note, forWhom)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -128,7 +150,7 @@ fun ExpenseForm(
         )
         // The message takes the hint's place, so the category buttons do not move under the finger.
         Text(
-            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save",
+            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save. The rest is optional.",
             color = if (problem == null) Color.Unspecified else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite },
@@ -141,10 +163,28 @@ fun ExpenseForm(
                 )
             }
         }
-        OutlinedTextField(
-            value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Note (optional)") }, singleLine = true,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = note, onValueChange = { note = it }, modifier = Modifier.weight(1f),
+                label = { Text("Note") }, singleLine = true,
+            )
+            if (askFor) {
+                OutlinedTextField(
+                    value = forWhom, onValueChange = { forWhom = it.take(40) },
+                    modifier = Modifier.weight(1f).onFocusChanged { choosingPerson = it.isFocused },
+                    label = { Text("Who for") }, singleLine = true,
+                )
+            }
+        }
+        // Only while asked for, so the date stays in sight above the keyboard.
+        if (choosingPerson && people.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { person ->
+                    val chosen = person.equals(forWhom.trim(), ignoreCase = true)
+                    FilterChip(selected = chosen, onClick = { forWhom = if (chosen) "" else person }, label = { Text(person) })
+                }
+            }
+        }
         dateField()
     }
 }

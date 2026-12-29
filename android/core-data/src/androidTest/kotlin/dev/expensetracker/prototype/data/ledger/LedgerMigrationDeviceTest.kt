@@ -16,7 +16,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Frozen encrypted v1/v2/v3 fixtures through the production v4 opener; device execution deferred. */
+/** Frozen encrypted fixtures of every older version, opened by the current app. */
 @RunWith(AndroidJUnit4::class)
 class LedgerMigrationDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -29,21 +29,28 @@ class LedgerMigrationDeviceTest {
     @Test fun v2ToV3PreservesNineTablesAndDoesNotInitializeConsentOrBudgetAlerts() = migrate(2)
 
     /** What an installed 0.1.0 or 0.2.0 app holds: typed expenses only. They must stay visible, editable and unchanged. */
-    @Test fun v3ToV4KeepsTypedExpensesAndStartsWithNothingRepeating() = runBlocking {
-        val subject = "synthetic-v3-migration-${UUID.randomUUID()}"
+    @Test fun v3KeepsTypedExpensesAndStartsWithNothingRepeating() = typedExpensesSurvive(3)
+
+    /** What an installed 0.3.0 to 0.9.0 app holds. */
+    @Test fun v4KeepsTypedExpensesAndRepeatingOnesAndStartsWithoutAHousehold() = typedExpensesSurvive(4)
+
+    private fun typedExpensesSurvive(fromVersion: Int) = runBlocking {
+        val subject = "synthetic-v$fromVersion-typed-${UUID.randomUUID()}"
         val vault = DatabaseKeyVault(context)
         val file = vault.databaseFile(subject)
         val secret = vault.secret(subject)
         val category = UUID.randomUUID()
         val typed = UUID.randomUUID()
         val at = LedgerConverters().instantToText(Instant.parse("2026-12-25T09:30:00Z"))
-        val tables = listOf("personal_category", "local_transaction", "local_settings", "budget_alerts")
+        val tables = listOf("personal_category", "local_transaction", "local_settings", "budget_alerts") +
+            if (fromVersion == 4) listOf("repeating_entry") else emptyList()
         val before = mutableMapOf<String, List<List<String?>>>()
         try {
             System.loadLibrary("sqlcipher")
             Logger.setTarget(NoopTarget())
-            val callback = object : SupportSQLiteOpenHelper.Callback(3) {
-                override fun onCreate(db: SupportSQLiteDatabase) = LedgerV3Fixture.create(db)
+            val callback = object : SupportSQLiteOpenHelper.Callback(fromVersion) {
+                override fun onCreate(db: SupportSQLiteDatabase) =
+                    if (fromVersion == 3) LedgerV3Fixture.create(db) else LedgerV4Fixture.create(db)
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) { error("NOT_A_FROZEN_FIXTURE") }
             }
             PreservingCipherFactory(secret).create(SupportSQLiteOpenHelper.Configuration.builder(context)
@@ -57,21 +64,26 @@ class LedgerMigrationDeviceTest {
                     arrayOf<Any?>(typed.toString(), null, 4550L, "expense", "2026-12-25", null, at, "manual", "Synthetic shop",
                         category.toString(), null, null, "manual", MANUAL_ENTRY, "confirmed", null, 1L, null, null, "private", at, at))
                 db.execSQL("INSERT INTO budget_alerts VALUES (?,?,?,?,?)", arrayOf<Any?>("personal:$category", category.toString(), "2026-12", 80, at))
+                if (fromVersion == 4) {
+                    db.execSQL("INSERT INTO repeating_entry VALUES (?,?,?,?,?,?,?,?,?)",
+                        arrayOf<Any?>(UUID.randomUUID().toString(), 1500000L, "Synthetic rent", category.toString(), 5, "2027-01", 1L, at, at))
+                }
                 for (table in tables) before[table] = rows(db, "SELECT * FROM $table ORDER BY 1")
             }
             repeat(2) {
                 LocalLedgerDatabase.open(context, subject).use { handle ->
                     val sql = handle.database.openHelper.writableDatabase
-                    assertEquals(4, sql.version)
+                    assertEquals(LocalLedgerDatabase.VERSION, sql.version)
                     for (table in tables) assertEquals("Preserve $table", before[table], rows(sql, "SELECT * FROM $table ORDER BY 1"))
-                    assertEquals(listOf(listOf("0")), rows(sql, "SELECT COUNT(*) FROM repeating_entry"))
+                    if (fromVersion == 3) assertEquals(listOf(listOf("0")), rows(sql, "SELECT COUNT(*) FROM repeating_entry"))
+                    assertNull(handle.database.family().household())
                     assertTrue(rows(sql, "PRAGMA foreign_key_check").isEmpty())
                 }
             }
             LocalLedgerDatabase.open(context, subject).use {
                 val dao = it.database.ledger()
                 val now = Instant.parse("2026-12-26T09:30:00Z")
-                assertEquals(1, dao.editManual(typed, 5000, null, category, java.time.LocalDate.of(2026, 12, 24), 1, now))
+                assertEquals(1, dao.editManual(typed, 5000, null, category, null, java.time.LocalDate.of(2026, 12, 24), 1, now))
                 assertEquals(1, dao.deleteManual(typed, 2))
             }
         } finally {
@@ -142,7 +154,7 @@ class LedgerMigrationDeviceTest {
             LocalLedgerDatabase.open(context, subject).use { handle ->
                 val db = handle.database
                 val sql = db.openHelper.writableDatabase
-                assertEquals(4, sql.version)
+                assertEquals(LocalLedgerDatabase.VERSION, sql.version)
                 assertNull(db.preferences().settings())
                 assertEquals(listOf(listOf("0")), rows(sql, "SELECT COUNT(*) FROM budget_alerts"))
                 for (table in tables) assertEquals("Preserve $table", before[table], rows(sql, "SELECT * FROM $table ORDER BY 1"))
@@ -150,7 +162,7 @@ class LedgerMigrationDeviceTest {
                 // Deliberately replaced on open so typed entries can be corrected; every other old trigger stays.
                 assertTrue(afterTriggers.containsAll(triggers.filter { it[0] != "captured_amount_date_immutable" }))
                 assertTrue(afterTriggers.none { it[0] == "captured_amount_date_immutable" })
-                assertTrue(afterTriggers.any { it[0] == "detected_amount_date_immutable" })
+                assertTrue(afterTriggers.any { it[0] == "detected_payment_immutable" })
                 assertTrue(rows(sql, "PRAGMA foreign_key_check").isEmpty())
                 assertEquals(7L, db.ledger().transaction(transaction)?.localVersion)
                 assertEquals(shared, db.ledger().transaction(transaction)?.sharedId)

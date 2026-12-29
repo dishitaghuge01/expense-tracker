@@ -1,0 +1,116 @@
+/* One screen is the test phone: 1080 x 2392 pixels, 393 x 870 dp. */
+@import url("https://fonts.googleapis.com/css2?family=Eczar:wght@400..800&family=Baloo+2:wght@400..800&family=Anek+Latin:wdth,wght@75..125,100..800&display=block");
+:root { --screen-w: 393px; --screen-h: 870px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { display: flex; flex-wrap: wrap; gap: 48px; padding: 48px; background: #d9d9d6; -webkit-font-smoothing: antialiased; }
+.screen { position: relative; flex: none; width: var(--screen-w); height: var(--screen-h); overflow: hidden; border-radius: 36px; isolation: isolate; background: var(--ground); color: var(--ink); }
+.ac-status { position: absolute; inset: 0 0 auto; height: 40px; padding: 4px 24px 0 26px; z-index: 50; display: flex; align-items: center; justify-content: space-between; font: 500 14px/1 Roboto, "Segoe UI", sans-serif; color: var(--chrome); }
+.ac-right { display: flex; gap: 6px; align-items: center; }
+.ac-status svg { display: block; fill: currentColor; }
+.ac-island { position: absolute; top: 12px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #000; z-index: 51; }
+.ac-home { position: absolute; bottom: 8px; left: 50%; width: 112px; height: 4px; margin-left: -56px; border-radius: 2px; background: var(--pill); z-index: 52; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; }
+.n { font-variant-numeric: tabular-nums lining-nums; }
+.row { display: flex; align-items: center; }
+.grow { flex: 1; min-width: 0; }
+.home { position: absolute; inset: 40px 0 0; display: flex; flex-direction: column; }
+.top { height: 52px; padding: 0 8px 0 20px; display: flex; align-items: center; flex: none; }
+.icon-btn { width: 48px; height: 48px; display: grid; place-items: center; }
+.list { flex: 1; min-height: 0; overflow: hidden; }
+.line { display: flex; align-items: center; min-height: 52px; gap: 12px; }
+i { font-style: normal; }
+.foot { position: absolute; inset: auto 0 0; padding: 10px 20px 28px; z-index: 20; background: var(--panel); }
+.add { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; }
+/* The app that was open when quick entry was called. */
+.behind { position: absolute; inset: 0; background: #F4F5F7; color: #20242B; padding: 92px 24px; font-family: Roboto, "Segoe UI", sans-serif; }
+.behind b { display: block; font: 500 34px/40px Roboto, "Segoe UI", sans-serif; }
+.behind span { display: block; font-size: 15px; line-height: 22px; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.52); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px 28px; display: flex; flex-direction: column; background: var(--sheet); color: var(--sheet-ink, var(--ink)); }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); }
+.keys button { display: grid; place-items: center; height: 50px; }
+.cats { display: grid; grid-template-columns: repeat(4, 1fr); }
+.cats button { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+
+.is-entry .ac-status { color: #fff; }
+
+/* 1. Kolam: rice flour on a red-oxide floor. Marigold marks today and the main action. */
+.kolam { --ground:#8C3224; --ink:#FFF4E6; --ink2:#F6D3C0; --accent:#F7B733; --on:#3A140C; --panel:#FBF1E4; --pink:#3A140C; --pink2:#7A4534; --rule:#E6D0BD; --sheet:#8C3224; --key:#7B2A1D; --chrome:#FFF4E6; --pill:#3A140C; font-family: "Eczar", serif; font-size: 16px; line-height: 22px; }
+.kolam[data-mode=dark] { --ground:#3B140D; --panel:#210B07; --pink:#FBE9D8; --pink2:#D3A591; --rule:#48231A; --sheet:#3B140D; --key:#4C1D14; --ink2:#DDB09D; --accent:#EFB341; --pill:#FBE9D8; }
+.kolam.is-entry { --pill:#FFF4E6; }
+.kolam i { margin-right: .07em; letter-spacing: 0; }
+.kolam .month { font-size: 22px; font-weight: 600; }
+.kolam .total { padding: 0 20px 0 22px; font-size: 54px; line-height: 58px; font-weight: 700; letter-spacing: -1.4px; }
+.kolam .total small, .kolam .amt small { font-size: .46em; font-weight: 500; letter-spacing: 0; }
+.kolam .art { display: block; margin: 10px auto 14px; flex: none; }
+.kolam .list { background: var(--panel); color: var(--pink); padding: 14px 20px 0; border-radius: 6px 6px 0 0; }
+.kolam .sub { font-size: 14px; line-height: 18px; color: var(--pink2); }
+.kolam .due { padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.kolam .small-btn { height: 44px; padding: 0 18px; border-radius: 22px; border: 1.5px solid var(--pink); font-weight: 600; }
+.kolam .v { font-weight: 600; }
+.kolam .h { font-size: 20px; font-weight: 700; margin: 16px 0 2px; }
+.kolam .add { background: var(--accent); color: var(--on); border-radius: 29px; font-size: 20px; font-weight: 700; }
+.kolam .over { font-weight: 700; }
+.kolam .sheet { border-radius: 6px 6px 0 0; }
+.kolam .amt { font-size: 60px; line-height: 66px; font-weight: 700; letter-spacing: -1.5px; }
+.kolam .meta { gap: 24px; height: 48px; color: var(--ink2); }
+.kolam .meta button { height: 48px; border-bottom: 1.5px solid transparent; }
+.kolam .cats { gap: 2px 4px; margin: 4px 0 10px; }
+.kolam .cats button { height: 68px; padding-top: 8px; font-size: 14px; line-height: 18px; font-weight: 500; gap: 5px; }
+.kolam .keys { gap: 6px; }
+.kolam .keys button { background: var(--key); border-radius: 6px; font-size: 24px; font-weight: 600; }
+
+/* 2. Masala dabba: a steel tin on a green kitchen counter. The spices are the colour. */
+.dabba { --ground:#D5E2CF; --ink:#17301F; --ink2:#415A48; --accent:#24452F; --on:#F3F8EF; --panel:#EDF3E8; --rule:#BFD0B8; --sheet:#D5E2CF; --key:#EDF3E8; --chrome:#17301F; --pill:#17301F; --neg:#A3281C; --s1:#FBFCFC; --s2:#C3CBCC; --s3:#8E999B; --plate:#E9EDED; --plate2:#CDD4D5; --stl:#1D2628; font-family: "Baloo 2", sans-serif; font-size: 16px; line-height: 22px; }
+.dabba[data-mode=dark] { --ground:#12231A; --ink:#E9F2E4; --ink2:#A9BFAE; --accent:#CFE3C4; --on:#12231A; --panel:#1C3326; --rule:#2C4736; --sheet:#12231A; --key:#1F3829; --chrome:#E9F2E4; --pill:#E9F2E4; --neg:#FF9C86; --s1:#A9B2B3; --s2:#69757A; --s3:#333D41; --plate:#4A5559; --plate2:#343E42; --stl:#F2F6F6; }
+.dabba .month { font-size: 22px; font-weight: 700; }
+.dabba .total { padding: 0 20px; font-size: 48px; line-height: 50px; font-weight: 800; letter-spacing: -1.4px; }
+.dabba .total small, .dabba .amt small { font-size: .5em; font-weight: 600; letter-spacing: 0; }
+.dabba .tin { position: relative; width: 353px; height: 353px; margin: 8px auto 12px; flex: none; }
+.dabba .tin > svg { position: absolute; inset: 0; }
+.dabba .bowl-t { position: absolute; width: 92px; margin-left: -46px; text-align: center; color: var(--stl); font-size: 13px; line-height: 14px; font-weight: 600; }
+.dabba .bowl-t b { font-weight: 800; }
+.dabba .list { padding: 0 20px; }
+.dabba .foot { background: var(--ground); }
+.dabba .sub { font-size: 14px; line-height: 18px; color: var(--ink2); }
+.dabba .due { background: var(--panel); border-radius: 22px; padding: 8px 8px 8px 18px; }
+.dabba .small-btn { height: 46px; padding: 0 22px; border-radius: 23px; background: var(--ground); font-weight: 700; }
+.dabba .v { font-weight: 700; }
+.dabba .h { font-size: 20px; font-weight: 800; margin: 14px 0 0; }
+.dabba .add { background: var(--accent); color: var(--on); border-radius: 29px; font-size: 20px; font-weight: 700; }
+.dabba .sheet { border-radius: 30px 30px 0 0; padding-top: 14px; }
+.dabba .amt { font-size: 56px; line-height: 64px; font-weight: 800; letter-spacing: -1.6px; }
+.dabba .meta { gap: 8px; height: 48px; margin-bottom: 8px; }
+.dabba .meta button { height: 44px; padding: 0 16px; border-radius: 22px; background: var(--key); font-weight: 600; font-size: 15px; }
+.dabba .cats { margin: 0 -8px 10px; padding: 8px 6px 6px; border-radius: 24px; background: linear-gradient(160deg, var(--s1), var(--plate) 30%, var(--plate2)); box-shadow: inset 0 0 0 1.5px var(--s3); color: var(--stl); }
+.dabba .cats button { height: 74px; font-size: 13px; line-height: 16px; font-weight: 700; gap: 2px; }
+.dabba .keys { gap: 6px; }
+.dabba .keys button { background: var(--key); border-radius: 18px; font-size: 25px; font-weight: 700; height: 48px; }
+
+/* 3. Auto meter: a ride through the month. Yellow is the auto and the main action. */
+.meter { --ground:#CFE0EA; --ink:#14181A; --ink2:#43525A; --accent:#FFC61A; --on:#14181A; --panel:#F5F8FA; --rule:#C3D0D7; --sheet:#F5F8FA; --key:#E1EAEF; --chrome:#14181A; --pill:#14181A; --box:#14181A; --wheel:#262C2F; --fig:#FFFFFF; --bld:#8FA9B7; --bld2:#A9BFCB; --win:#DCE9F0; --road:#3B474D; --mark:#F5F8FA; --body:#1F6B45; --leaf:#6E9C7E; --trunk:#5D7468; --lamp:#FFFFFF; font-family: "Anek Latin", sans-serif; font-size: 16px; line-height: 22px; }
+.meter[data-mode=dark] { --ground:#101517; --ink:#F2F5F6; --ink2:#A7B3B8; --panel:#1A2124; --rule:#2F393D; --sheet:#1A2124; --key:#283135; --chrome:#F2F5F6; --pill:#F2F5F6; --box:#000; --wheel:#22292C; --bld:#263136; --bld2:#1D2629; --win:#FFD869; --road:#2A3337; --mark:#B4BFC3; --leaf:#2B4A3A; --trunk:#1F3329; --lamp:#FFD869; }
+.meter .month { font-size: 22px; font-weight: 700; font-stretch: 100%; }
+.meter .city { display: block; flex: none; }
+.meter .box { margin: 2px 20px 0; padding: 10px 12px 10px; border-radius: 10px; background: var(--box); color: var(--fig); flex: none; }
+.meter .wheels { display: flex; gap: 3px; align-items: flex-end; }
+.meter .w { background: linear-gradient(var(--wheel) 49%, #0006 49% 51%, var(--wheel) 51%); border-radius: 4px; height: 64px; flex: 1; display: grid; place-items: center; font-size: 58px; line-height: 1; font-weight: 700; font-stretch: 75%; padding-bottom: 2px; }
+.meter .w.p { height: 44px; font-size: 34px; line-height: 1; flex: .62; color: var(--accent); padding: 2px 0 0; }
+.meter .w.off { color: #7B878C; }
+.meter .rs { font-size: 34px; line-height: 64px; font-weight: 600; width: 26px; }
+.meter .list { background: var(--panel); padding: 8px 20px 0; }
+.meter .sub { font-size: 14px; line-height: 18px; color: var(--ink2); }
+.meter .due { border-bottom: 2px solid var(--ink); padding-bottom: 8px; min-height: 60px; }
+.meter .small-btn { height: 44px; padding: 0 20px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
+.meter .v { font-weight: 700; font-size: 18px; font-stretch: 85%; }
+.meter .h { font-size: 20px; font-weight: 800; margin: 14px 0 0; }
+.meter .add { background: var(--accent); color: var(--on); border-radius: 8px; font-size: 20px; font-weight: 800; box-shadow: inset 0 -5px 0 #14181A; padding-bottom: 5px; }
+.meter .sheet { padding-top: 16px; border-top: 6px solid var(--accent); }
+.meter.is-entry .box { margin: 0; }
+.meter .meta { gap: 22px; height: 48px; font-weight: 600; }
+.meter .meta button { height: 48px; }
+.meter .cats { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 10px; }
+.meter .cats button { height: 46px; justify-content: center; border-radius: 6px; background: var(--accent); color: var(--on); font-weight: 700; font-size: 16px; font-stretch: 88%; box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 3px #14181A; padding-top: 2px; }
+.meter .keys { gap: 6px; }
+.meter .keys button { background: var(--key); border-radius: 6px; font-size: 26px; font-weight: 700; font-stretch: 90%; padding-top: 4px; }

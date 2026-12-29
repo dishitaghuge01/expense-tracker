@@ -170,8 +170,8 @@ class LocalLedgerDeviceTest {
         val typed = ManualEntry.create(45_000, category.id, "Synthetic shop", LocalDate.of(2026, 11, 8), now)
         dao.recordManual(typed)
         val earlier = typed.reportDate.minusDays(1)
-        assertEquals(1, dao.editManual(typed.id, 54_000, null, category.id, earlier, 1, now))
-        assertEquals(0, dao.editManual(typed.id, 1, null, category.id, earlier, 1, now))
+        assertEquals(1, dao.editManual(typed.id, 54_000, null, category.id, null, earlier, 1, now))
+        assertEquals(0, dao.editManual(typed.id, 1, null, category.id, null, earlier, 1, now))
         val edited = dao.transaction(typed.id)!!
         assertEquals(54_000L, edited.amountPaise)
         assertEquals(earlier, edited.reportDate)
@@ -182,7 +182,7 @@ class LocalLedgerDeviceTest {
 
         val detected = record()
         dao.recordDetected(detected, observation(detected))
-        assertEquals(0, dao.editManual(detected.id, 1, null, category.id, earlier, 1, now))
+        assertEquals(0, dao.editManual(detected.id, 1, null, category.id, null, earlier, 1, now))
         assertEquals(0, dao.deleteManual(detected.id, 1))
         assertThrows(IllegalArgumentException::class.java) { runBlocking { dao.recordManual(record()) } }
         assertEquals(detected, dao.transaction(detected.id))

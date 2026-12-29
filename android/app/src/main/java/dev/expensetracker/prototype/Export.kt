@@ -119,8 +119,8 @@ private fun ExportDialog(shownMonth: YearMonth, close: () -> Unit, save: (YearMo
                         )
                         Text("It opens in Excel or Google Sheets, with the date, amount, category and note of each expense.")
                         Column(Modifier.selectableGroup()) {
-                            Choice("All months", found.sumOf { it.expenses }, month == null) { month = null }
-                            found.forEach { Choice(monthFormat.format(it.month), it.expenses, month == it.month) { month = it.month } }
+                            Choice("All months", found.sumOf { it.entries }, month == null) { month = null }
+                            found.forEach { Choice(monthFormat.format(it.month), it.entries, month == it.month) { month = it.month } }
                         }
                     }
                 }
@@ -134,10 +134,10 @@ private fun ExportDialog(shownMonth: YearMonth, close: () -> Unit, save: (YearMo
 }
 
 @Composable
-private fun Choice(title: String, expenses: Int, selected: Boolean, choose: () -> Unit) = Row(
+private fun Choice(title: String, entries: Int, selected: Boolean, choose: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = choose).padding(vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     RadioButton(selected = selected, onClick = null)
-    Text("$title · $expenses expense${if (expenses == 1) "" else "s"}")
+    Text("$title · $entries ${if (entries == 1) "entry" else "entries"}")
 }

@@ -23,6 +23,7 @@ data class LedgerContents(val expenses: Int, val repeating: Int, val limits: Int
  * The ledger's own key cannot leave this phone, so a backup is a second database locked with the user's password.
  * Rows are copied one by one into a database this app created, in both directions. A restored file therefore never
  * supplies its own tables or triggers, and the usual rules still check every row.
+ * The household's copy stays out of backups, because it holds other people's expenses, and restoring leaves it alone.
  */
 internal object LedgerBackup {
     const val MIN_PASSWORD = 8
@@ -62,7 +63,7 @@ internal object LedgerBackup {
             it.getInt(0)
         }
         return LedgerContents(
-            expenses = count("*) FROM local_transaction"), repeating = count("*) FROM repeating_entry"),
+            expenses = count("*) FROM local_transaction WHERE refundOfId IS NULL"), repeating = count("*) FROM repeating_entry"),
             limits = count("DISTINCT categoryId) FROM personal_budget"), categories = changedCategories(ledger),
         )
     }
@@ -138,6 +139,7 @@ internal object LedgerBackup {
 
     private fun SupportSQLiteDatabase.tables(): List<String> = strings(
         """SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
+            AND name NOT LIKE 'family\_%' ESCAPE '\'
             AND name NOT IN ('android_metadata', 'room_master_table') ORDER BY name""",
     )
 

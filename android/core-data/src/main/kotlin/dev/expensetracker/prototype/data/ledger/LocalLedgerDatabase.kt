@@ -11,12 +11,14 @@ import dev.expensetracker.prototype.data.EncryptedDatabaseHandle
 import dev.expensetracker.prototype.data.EncryptedRoomFactory
 import java.io.File
 
-/** Local ledger and inactive rule storage; cache, sync and automatic capture remain pending. */
+/** The personal ledger, inactive rule storage, and this phone's copy of the household. */
 @Database(
     entities = [AccountAliasEntity::class, PersonalCategoryEntity::class, PersonalBudgetEntity::class,
         LocalTransactionEntity::class, CaptureObservationEntity::class,
         MerchantRuleEntity::class, SharingRuleEntity::class, CorrectionUndoEntity::class, CoverageCheckEntity::class,
-        LocalSettingsEntity::class, BudgetAlertEntity::class, RepeatingEntryEntity::class],
+        LocalSettingsEntity::class, BudgetAlertEntity::class, RepeatingEntryEntity::class,
+        FamilyHouseholdEntity::class, FamilyMemberEntity::class, FamilyCategoryEntity::class, FamilyBudgetEntity::class,
+        FamilyTransactionEntity::class, FamilyOutboxEntity::class],
     version = LocalLedgerDatabase.VERSION,
     exportSchema = true,
 )
@@ -25,11 +27,15 @@ abstract class LocalLedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LocalLedgerDao
     abstract fun rules(): LocalRulesDao
     abstract fun preferences(): LocalPreferencesDao
+    abstract fun family(): FamilyDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         private val migrations =
-            arrayOf(LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3, LedgerMigrations.FROM_3_TO_4)
+            arrayOf(
+                LedgerMigrations.FROM_1_TO_2, LedgerMigrations.FROM_2_TO_3, LedgerMigrations.FROM_3_TO_4,
+                LedgerMigrations.FROM_4_TO_5,
+            )
 
         @WorkerThread
         fun open(context: Context, authenticatedSubject: String): EncryptedDatabaseHandle<LocalLedgerDatabase> =
@@ -74,12 +80,13 @@ internal object LedgerConstraints : RoomDatabase.Callback() {
         db.execSQL("""CREATE TRIGGER IF NOT EXISTS repeating_month_moves_forward
             BEFORE UPDATE ON repeating_entry WHEN NEW.nextMonth < OLD.nextMonth
             BEGIN SELECT RAISE(ABORT, 'MONTH_ALREADY_HANDLED'); END""")
-        // Replaces captured_amount_date_immutable, which also blocked correcting a typed entry.
+        // Replaces two older rules, which also blocked correcting a typed or a shared entry.
         db.execSQL("DROP TRIGGER IF EXISTS captured_amount_date_immutable")
-        db.execSQL("""CREATE TRIGGER IF NOT EXISTS detected_amount_date_immutable
+        db.execSQL("DROP TRIGGER IF EXISTS detected_amount_date_immutable")
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS detected_payment_immutable
             BEFORE UPDATE ON local_transaction
             WHEN (NEW.amountPaise != OLD.amountPaise OR NEW.reportDate != OLD.reportDate)
-                AND (OLD.reasonCode != '$MANUAL_ENTRY' OR OLD.sharedId IS NOT NULL)
+                AND OLD.reasonCode != '$MANUAL_ENTRY'
             BEGIN SELECT RAISE(ABORT, 'IMMUTABLE_PAYMENT_FIELDS'); END""")
     }
 }

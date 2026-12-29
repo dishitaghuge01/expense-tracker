@@ -4,8 +4,9 @@ info:
   title: Expense Tracker local release metadata
   version: 0.0.3-prototype
   description: >-
-    Partial, local-only Play-adjusted contract. No live deployment, listing,
-    auth, device lease, household, capture, billing or price API is implemented.
+    Partial, local-only Play-adjusted contract of the public release metadata.
+    The family API is described in buildplan.md, not here. No live deployment,
+    listing, device lease, billing or price API exists.
     Null URLs mean deployment is blocked; sales remain closed. This replaces
     only the superseded APK-shaped public release metadata, not the full API.
 servers:

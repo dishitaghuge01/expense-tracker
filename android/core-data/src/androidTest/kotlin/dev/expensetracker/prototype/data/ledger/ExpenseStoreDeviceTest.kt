@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,11 +181,72 @@ class ExpenseStoreDeviceTest {
         assertEquals(
             listOf(ExportMonth(YearMonth.of(2026, 12), 2), ExportMonth(YearMonth.of(2025, 11), 1)), store.exportMonths(),
         )
-        val heading = "\uFEFFDate,Amount (INR),Category,Note\r\n"
-        val inDecember = "2026-12-01,5.00,Transport,'=1+1\r\n2026-12-25,123.45,Groceries,\"दूध, bread\"\r\n"
+        val heading = "\uFEFFDate,Amount (INR),Category,Note,For,Type\r\n"
+        val inDecember = "2026-12-01,5.00,Transport,'=1+1,,Expense\r\n2026-12-25,123.45,Groceries,\"दूध, bread\",,Expense\r\n"
         assertEquals(heading + inDecember, store.exportCsv(YearMonth.of(2026, 12)))
-        assertEquals(heading + "2025-11-30,7.00,Groceries,\r\n" + inDecember, store.exportCsv(null))
+        assertEquals(heading + "2025-11-30,7.00,Groceries,,,Expense\r\n" + inDecember, store.exportCsv(null))
         assertEquals(heading, store.exportCsv(YearMonth.of(2026, 11)))
         assertEquals(12_845L, store.observeMonth(YearMonth.of(2026, 12)).first().netPaise)
+    }
+
+    @Test fun refundsStayWithinTheirExpenseAndFollowIt() = withStore { store ->
+        val december = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 25)
+        val shopping = store.id("Shopping")
+        val groceries = store.id("Groceries")
+        store.setLimit(shopping, 100_000)
+        val id = store.add(100_000, shopping, "Shoes", LocalDate.of(2026, 11, 28), "Mum")
+        suspend fun expense() = checkNotNull(store.expense(id))
+        suspend fun net(month: YearMonth) = store.observeMonth(month).first().netPaise
+
+        assertTrue(store.addRefund(expense(), 60_000, today))
+        assertTrue(store.addRefund(expense(), 40_000, today))
+        assertEquals("REFUND_TOO_LARGE", refusal { store.addRefund(expense(), 1, today) })
+        assertEquals("REFUND_BEFORE_EXPENSE", refusal { store.addRefund(expense(), 1, LocalDate.of(2026, 11, 27)) })
+        assertEquals("FUTURE_DATE", refusal { store.addRefund(expense(), 1, today.plusDays(1)) })
+        assertEquals(listOf(-100_000L, 100_000L), listOf(net(december), net(december.minusMonths(1))))
+        assertEquals("BELOW_REFUNDS", refusal { store.edit(expense(), 99_999, shopping, "Shoes", today) })
+        val late = store.add(500, shopping, "", LocalDate.of(2026, 12, 1))
+        store.addRefund(checkNotNull(store.expense(late)), 100, LocalDate.of(2026, 12, 2))
+        val moved = checkNotNull(store.expense(late))
+        assertEquals("REFUND_BEFORE_EXPENSE", refusal { store.edit(moved, 500, shopping, "", LocalDate.of(2026, 12, 3)) })
+        assertTrue(store.delete(late, moved.version))
+
+        // Moving the expense moves its refunds, so category totals never disagree.
+        assertTrue(store.edit(expense(), 100_000, groceries, "Boots", LocalDate.of(2026, 11, 28), "Dad"))
+        val refunds = store.observeRefunds(id).first()
+        assertEquals(setOf(listOf("Boots", "Groceries", "Dad")), refunds.map { listOf(it.note, it.categoryName, it.forWhom) }.toSet())
+        assertEquals(-100_000L, store.observeMonth(december).first().categories.single { it.name == "Groceries" }.netPaise)
+        assertFalse(store.edit(refunds.first(), 1, shopping, "", today))
+
+        // Removing a refund raises spending again.
+        val before = changes
+        assertTrue(store.removeRefund(refunds.first()))
+        assertEquals(before + 1, changes)
+        assertFalse(store.removeRefund(refunds.first()))
+        assertFalse(store.delete(id, version = 1))
+        assertEquals(1, store.observeRefunds(id).first().size)
+        assertTrue(store.delete(id, expense().version))
+        assertEquals(listOf(0L, 0L), listOf(net(december), net(december.minusMonths(1))))
+        assertTrue(store.contents().expenses == 0)
+    }
+
+    @Test fun searchWeekAndPeopleReadTheSameEntries() = withStore { store ->
+        val today = LocalDate.of(2026, 12, 25)
+        val groceries = store.id("Groceries")
+        store.add(10_000, groceries, "Atta", today, "Mum")
+        val milk = store.add(5_000, groceries, "Milk", today.minusDays(1), "mum")
+        store.add(7_000, store.id("Transport"), "Auto", LocalDate.of(2026, 11, 3), "Dad")
+        store.addRefund(checkNotNull(store.expense(milk)), 2_000, today)
+        assertEquals(2, store.observeForLabels().first().size)
+        val forMum = store.search(EntryFilter(forWhom = "Mum")).first()
+        assertEquals(3 to 13_000L, forMum.entries.size to forMum.netPaise)
+        assertEquals(1, store.search(EntryFilter("auto")).first().entries.size)
+        assertEquals(0, store.search(EntryFilter("auto", month = YearMonth.of(2026, 12))).first().entries.size)
+        val week = store.observeWeek(today).first()
+        assertEquals(LocalDate.of(2026, 12, 21) to 13_000L, week.days.first().date to week.netPaise)
+        assertTrue(store.exportCsv(null).contains("2026-12-25,-20.00,Groceries,Milk,mum,Refund"))
+        store.close()
+        assertEquals(13_000L, store.observeMonth(YearMonth.of(2026, 12)).first().netPaise)
     }
 }

@@ -20,7 +20,7 @@ enum class SpendingState { INCLUDED, REVERSED }
 /**
  * Accounting projection, not a persistence entity or sharing payload.
  * Callers supply authorized records from exactly one ledger, including refund originals
- * outside the requested month. A missing original is not assumed to have expired.
+ * outside the requested days. A missing original is not assumed to have expired.
  */
 data class AccountingRecord(
     val id: UUID,
@@ -43,9 +43,9 @@ data class SpendingTotals(val grossPaise: Long, val refundsPaise: Long) {
 
 enum class AccountingIssue { INVALID_REFUND_LINK, REFUND_EXCEEDS_PURCHASE }
 
-data class MonthlySpending(
+data class Spending(
     val ledger: LedgerKey,
-    val month: YearMonth,
+    val days: ClosedRange<LocalDate>,
     val totals: SpendingTotals,
     val categories: Map<UUID?, SpendingTotals>,
     val withdrawalsPaise: Long,
@@ -54,7 +54,10 @@ data class MonthlySpending(
 )
 
 object Accounting {
-    fun summarize(ledger: LedgerKey, month: YearMonth, records: List<AccountingRecord>): MonthlySpending {
+    fun summarize(ledger: LedgerKey, month: YearMonth, records: List<AccountingRecord>): Spending =
+        summarize(ledger, month.atDay(1)..month.atEndOfMonth(), records)
+
+    fun summarize(ledger: LedgerKey, days: ClosedRange<LocalDate>, records: List<AccountingRecord>): Spending {
         val byId = linkedMapOf<UUID, AccountingRecord>()
         for (record in records) {
             require(record.ledger == ledger) { "MIXED_LEDGERS" }
@@ -89,7 +92,7 @@ object Accounting {
             }
         }
         for ((originalId, refunds) in linkedRefunds) {
-            // Validate all supplied periods together, not just this month's partial refunds.
+            // Validate all supplied periods together, not just the partial refunds in these days.
             var outstanding = byId.getValue(originalId).amountPaise
             var exceedsPurchase = false
             for (refund in refunds) {
@@ -112,13 +115,13 @@ object Accounting {
         var withdrawals = 0L
         val categories = mutableMapOf<UUID?, SpendingTotals>()
         val reviewIds = mutableSetOf<UUID>()
-        val monthIssues = mutableMapOf<UUID, AccountingIssue>()
+        val issuesInRange = mutableMapOf<UUID, AccountingIssue>()
         for (record in byId.values) {
-            if (ReportingDates.reportMonth(record.reportDate) != month) continue
+            if (record.reportDate !in days) continue
             if (record.status == TransactionStatus.REVIEW) reviewIds.add(record.id)
             issues[record.id]?.let {
                 reviewIds.add(record.id)
-                monthIssues[record.id] = it
+                issuesInRange[record.id] = it
             }
             val expense = if (record.isExpense()) record.amountPaise else 0L
             val refund = if (record.id in eligibleRefunds) record.amountPaise else 0L
@@ -134,9 +137,9 @@ object Accounting {
                 withdrawals = Math.addExact(withdrawals, record.amountPaise)
             }
         }
-        return MonthlySpending(
-            ledger, month, SpendingTotals(gross, refunds), categories.toMap(), withdrawals,
-            reviewIds.toSet(), monthIssues.toMap(),
+        return Spending(
+            ledger, days, SpendingTotals(gross, refunds), categories.toMap(), withdrawals,
+            reviewIds.toSet(), issuesInRange.toMap(),
         )
     }
 }
