@@ -1,4 +1,4 @@
-// Writes kolam.html, dabba.html, meter.html and local.html. All names and amounts are made up.
+// Writes kolam.html, dabba.html, meter.html, meter-family.html and local.html. All names and amounts are made up.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -94,10 +94,11 @@ page("dabba",
   (m) => `${behind}<div class="sheet"><div class="amt n">₹140</div><div class="meta row"><button>Today${chev}</button><button>Add a note</button></div><div class="cats">${CATS.map((c, i) => `<button><svg width="52" height="52" viewBox="-26 -26 52 52">${i ? "" : steel("e" + m)}${bowl(c, 25, 0.75, "e" + m)}</svg>${c}</button>`).join("")}</div>${keys}</div>`);
 
 // ---- Auto meter. One building a day, one lit window an expense; the auto is on the road below today.
-function city() {
+const MINE = COUNT.map((n) => Array(n).fill("--lit"));
+function city(days = DAYS, lights = MINE, riders = "") {
   const w = 393, base = 158, step = (w - 24) / LENGTH, row = 7.5; let out = "";
   for (let d = 1; d <= LENGTH; d++) {
-    const x = 12 + (d - 1) * step, v = DAYS[d - 1] ?? 0, m = x + step / 2;
+    const x = 12 + (d - 1) * step, v = days[d - 1] ?? 0, m = x + step / 2;
     if (!v) {
       // Nothing spent: a tree. Still to come: a street lamp.
       out += d < TODAY ? `<rect x="${(m - 1).toFixed(1)}" y="${base - 12}" width="2" height="12" style="fill:var(--trunk)"/><circle cx="${m.toFixed(1)}" cy="${base - 17}" r="5.500" style="fill:var(--leaf)"/>`
@@ -105,13 +106,13 @@ function city() {
       continue;
     }
     // Heights are compressed, so rent does not flatten every other day. Never too low for its windows.
-    const n = COUNT[d - 1], h = Math.max(9 + Math.ceil(n / 2) * row, Math.min(150, 10 + v ** 0.42 * 2.65)), top = base - h;
+    const lit = lights[d - 1], n = lit.length, h = Math.max(9 + Math.ceil(n / 2) * row, Math.min(150, 10 + v ** 0.42 * 2.65)), top = base - h;
     out += `<rect x="${(x + 0.6).toFixed(1)}" y="${top.toFixed(1)}" width="${(step - 1.2).toFixed(1)}" height="${h.toFixed(1)}" style="fill:var(${d % 2 ? "--bld" : "--bld2"})"/>`;
     for (let k = 0; top + 4 + Math.floor(k / 2) * row < base - 7; k++)
-      out += `<rect x="${(x + (k % 2 ? 6.5 : 2.2)).toFixed(1)}" y="${(top + 4 + Math.floor(k / 2) * row).toFixed(1)}" width="3.300" height="4.800" style="fill:var(${k < n ? "--lit" : "--win"})"/>`;
+      out += `<rect x="${(x + (k % 2 ? 6.5 : 2.2)).toFixed(1)}" y="${(top + 4 + Math.floor(k / 2) * row).toFixed(1)}" width="3.300" height="4.800" style="fill:var(${lit[k] ?? "--win"})"/>`;
   }
   const at = 12 + (TODAY - 0.5) * step, ax = Math.max(4, Math.min(w - 54, at - 26));
-  const auto = `<g transform="translate(${ax.toFixed(1)} 160) scale(.84)"><path d="M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z" fill="#FFC61A"/><path d="M12 24V12c0-2 1-3 3-3h11v15Z" fill="#14181A"/><path d="M30 9h5c3 0 5 1 7 5l4 8H30Z" fill="#DCE9F0"/><path d="M3 24h52l4 9c1 3 0 5-3 5H7c-3 0-5-2-5-5Z" style="fill:var(--body)"/><path d="M56 27l3 4h-4Z" fill="#FFF3C4"/><circle cx="15" cy="39" r="7" fill="#14181A"/><circle cx="15" cy="39" r="2.800" fill="#C9D3D7"/><circle cx="49" cy="39" r="7" fill="#14181A"/><circle cx="49" cy="39" r="2.800" fill="#C9D3D7"/></g>`;
+  const auto = `<g transform="translate(${ax.toFixed(1)} 160) scale(.84)"><path d="M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z" fill="#FFC61A"/><path d="M12 24V12c0-2 1-3 3-3h11v15Z" fill="#14181A"/>${riders}<path d="M30 9h5c3 0 5 1 7 5l4 8H30Z" fill="#DCE9F0"/><path d="M3 24h52l4 9c1 3 0 5-3 5H7c-3 0-5-2-5-5Z" style="fill:var(--body)"/><path d="M56 27l3 4h-4Z" fill="#FFF3C4"/><circle cx="15" cy="39" r="7" fill="#14181A"/><circle cx="15" cy="39" r="2.800" fill="#C9D3D7"/><circle cx="49" cy="39" r="7" fill="#14181A"/><circle cx="49" cy="39" r="2.800" fill="#C9D3D7"/></g>`;
   const marks = [1, 8, 15, 22, 29].filter((d) => Math.abs(12 + (d - 0.5) * step - ax - 25) > 34).map((d) => `<text x="${(12 + (d - 0.5) * step).toFixed(1)}" y="180" text-anchor="middle" style="fill:var(--mark)" font-size="14" font-weight="600">${d}</text>`).join("");
   return `<svg class="city" width="${w}" height="204" role="img" aria-label="December, day by day">${out}<rect y="${base}" width="${w}" height="46" style="fill:var(--road)"/>${marks}${auto}</svg>`;
 }
@@ -119,6 +120,42 @@ const wheels = (text, small) => `<div class="wheels n"><span class="rs">₹</spa
 page("meter",
   () => `<div class="home">${top}<div class="box">${wheels("28,575", "50")}</div>${city()}<div class="list" data-scrolls>${due}${line("Eating out", "₹415 over your ₹3,000 limit", "₹3,415.00")}${line("Transport", "₹624 left of ₹2,500", "₹1,876.00")}${entries}</div></div><div class="foot"><button class="add">Add expense</button></div>`,
   () => `${behind}<div class="sheet"><div class="box">${wheels("__140", "00")}</div><div class="meta row"><button>Today${chev}</button><button>Add a note</button></div><div class="cats">${CATS.map((c) => `<button>${c}</button>`).join("")}</div>${keys}</div>`);
+
+// ---- The family pages of Auto meter. Each person has a colour, and their expenses light windows in it.
+const PEOPLE = { A: ["You", "--lit"], R: ["Ravi", "--p2"], M: ["Meera", "--p3"] };
+const SHARED = [[1, "A", 12000], [2, "R", 340], [4, "A", 620], [4, "M", 650], [5, "R", 1180], [6, "A", 890], [7, "M", 220], [8, "R", 75], [10, "M", 180], [11, "R", 460], [12, "A", 1100], [12, "M", 345], [13, "R", 2100],
+  [15, "R", 149], [17, "M", 1450], [18, "A", 950], [18, "M", 99], [19, "R", 820], [20, "R", 64], [21, "M", 275], [22, "A", 231], [23, "R", 390], [24, "A", 1200], [25, "R", 510], [25, "M", 240], [26, "A", 186], [26, "R", 96]];
+if (SHARED.some(([d, who, v]) => who === "A" && v > DAYS[d - 1])) throw new Error("nobody can share more than they spent");
+const sum = (list) => list.reduce((a, [, , v]) => a + v, 0);
+const inr = (v) => v.toLocaleString("en-IN");
+const swatch = (who) => `<span class="pane" style="background:var(${PEOPLE[who][1]})"></span>`;
+const familyCity = (list) => city(DAYS.map((_, i) => sum(list.filter(([d]) => d === i + 1))), DAYS.map((_, i) => list.filter(([d]) => d === i + 1).map(([, who]) => PEOPLE[who][1])),
+  `<circle cx="16.500" cy="15" r="2.800" style="fill:var(--p2)"/><circle cx="23" cy="15" r="2.800" style="fill:var(--p3)"/><path d="M12 24c0-7 9-7 9 0Z" style="fill:var(--p2)"/><path d="M19 24c0-7 8-7 8 0Z" style="fill:var(--p3)"/>`);
+const tabs = (on) => `<div class="tabs">${["Mine", "Family"].map((t) => `<button class="${t === on ? "on" : ""}">${t}</button>`).join("")}</div>`;
+const head = (on) => `<div class="top"><button class="month" style="height:48px">December${chev}</button><span class="grow"></span>${tabs(on)}${more}</div>`;
+const arrow = `<button class="icon-btn" aria-label="Back"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>`;
+const title = (text) => `<div class="top title">${arrow}<b class="month">${text}</b></div>`;
+const reload = `<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-left:6px"><path d="M16.500 10a6.500 6.500 0 1 1-2-4.700M15 2v4h-4"/></svg>`;
+const paid = (who, name, sub, value) => `<div class="line">${swatch(who)}<div class="grow">${name}<div class="sub">${PEOPLE[who][0]} · ${sub}</div></div><div class="v n">₹${value}</div></div>`;
+const people = (list) => `<div class="people">${Object.keys(PEOPLE).map((who) => `<div>${swatch(who)}<span>${PEOPLE[who][0]}<b class="n">₹${inr(sum(list.filter(([, w]) => w === who)))}</b></span></div>`).join("")}</div>`;
+const month = (list, notice, updated, today) => `<div class="home">${head("Family")}<div class="box">${wheels(inr(sum(list)), "00")}</div>${familyCity(list)}<div class="list" data-scrolls>${notice}${people(list)}<div class="h row"><span class="grow">Today</span>${updated}</div>${today}<div class="h">Yesterday</div>${paid("R", "Medicine", "Healthcare", "510.00")}${paid("M", "Notebooks", "Education", "240.00")}</div></div><div class="foot"><button class="add">Add expense</button></div>`;
+const fresh = `<button class="updated">Updated 8:40${reload}</button>`;
+const both = paid("A", "Vegetables", "Groceries", "186.00") + paid("R", "Milk and eggs", "Groceries", "96.00");
+const family = () => month(SHARED, "", fresh, both);
+const field = (label, value, hint = "") => `<label class="field"><span>${label}</span><b class="${value ? "" : "empty"}">${value || hint}</b></label>`;
+const shareSwitch = `<button class="share" aria-label="Share with family"><span>Share</span><span class="switch"><i></i></span></button>`;
+const offline = SHARED.concat([[26, "A", 74]]);
+const FAMILY = {
+  "entry-share": ["entry", "light", () => `${behind}<div class="sheet"><div class="box">${wheels("__140", "00")}</div><div class="meta row"><button>Today${chev}</button><button class="grow">Add a note</button>${shareSwitch}</div><div class="cats">${CATS.map((c) => `<button>${c}</button>`).join("")}</div>${keys}</div>`],
+  mine: ["home", "light", () => `<div class="home">${head("Mine")}<div class="box">${wheels("28,575", "50")}</div>${city()}<div class="list" data-scrolls>${due}${line("Eating out", "₹415 over your ₹3,000 limit", "₹3,415.00")}${line("Transport", "₹624 left of ₹2,500", "₹1,876.00")}${entries.replace("Groceries", "Groceries · shared with family")}</div></div><div class="foot"><button class="add">Add expense</button></div>`],
+  month: ["home", "light", family],
+  "month-dark": ["home", "dark", family],
+  start: ["page", "light", () => `<div class="home">${title("Family")}<div class="body"><p>Share the spending you choose with the people you live with. Everything else stays on this phone.</p>${field("Your name in the family", "Asha")}<div class="part"><div class="h">Start a family</div>${field("Family name", "", "For example, Our home")}<button class="add">Start a family</button></div><div class="part"><div class="h">Join with a code</div>${field("Code", "", "From someone in the family")}<button class="small-btn wide">Join</button></div><p class="sub">The family sees your name and only the expenses you share: amount, date, category, note and who it was for.</p></div></div>`],
+  members: ["page", "light", () => `<div class="home">${title("Our home")}<div class="body"><div class="line">${swatch("A")}<div class="grow">Asha (you)<div class="sub">Started this family</div></div></div><div class="line">${swatch("R")}<div class="grow">Ravi</div><button class="small-btn">Remove</button></div><div class="line">${swatch("M")}<div class="grow">Meera</div><button class="small-btn">Remove</button></div><div class="part"><div class="h">Invite someone</div><div class="box code n">${["4K7M", "02TX", "9PQ3", "HB6R"].map((c) => `<span class="w">${c}</span>`).join("")}</div><p class="sub">Works once, until tomorrow at 8:42 PM. It isn't shown again after you leave this page.</p><button class="add">Send the code</button></div><div class="part"><div class="h">Leave this family</div><p>You started this family, so you can only leave after everyone else has.</p></div></div></div>`],
+  opened: ["entry", "light", () => `${family()}<div class="scrim"></div><div class="sheet"><div class="box">${wheels("__186", "00")}</div><div class="line" style="margin-top:12px">${swatch("A")}<div class="grow">Vegetables<div class="sub">Groceries · today</div></div><div>Paid by you</div></div><p>To correct it, change it in your own list. If you stop sharing, it leaves the family's list and stays in yours.</p><div class="row pair"><button class="small-btn">Stop sharing</button><button class="add">Close</button></div></div>`],
+  "offline-dark": ["home", "dark", () => month(offline, `<div class="line due"><div class="grow">No internet<div class="sub">2 expenses will go once you're online</div></div><button class="small-btn">Try again</button></div>`, `<span class="updated">Updated 7:15</span>`, paid("A", "Vegetables", "not sent yet", "186.00") + paid("A", "Auto to station", "not sent yet", "74.00") + paid("R", "Milk and eggs", "Groceries", "96.00"))],
+};
+fs.writeFileSync(here + "meter-family.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>meter-family</title><link rel="stylesheet" href="kit.css"></head><body>${Object.entries(FAMILY).map(([name, [view, mode, inner]]) => screen("meter", view, mode, inner()).replace(`data-name="meter-${view}-${mode}"`, `data-name="${name}"`)).join("\n").replaceAll("₹", "<i>₹</i>")}</body></html>`);
 
 // ---- Mumbai Local. One coach a week, a stretch between two doors is a day, one lit window an expense.
 const DOTS = {

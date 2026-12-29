@@ -4,7 +4,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body { display: flex; flex-wrap: wrap; gap: 48px; padding: 48px; background: #d9d9d6; -webkit-font-smoothing: antialiased; }
-.screen { position: relative; flex: none; width: var(--screen-w); height: var(--screen-h); overflow: hidden; border-radius: 36px; isolation: isolate; background: var(--ground); color: var(--ink); }
+.screen { container: phone / size; position: relative; flex: none; width: var(--screen-w); height: var(--screen-h); overflow: hidden; border-radius: 36px; isolation: isolate; background: var(--ground); color: var(--ink); }
 .ac-status { position: absolute; inset: 0 0 auto; height: 40px; padding: 4px 24px 0 26px; z-index: 50; display: flex; align-items: center; justify-content: space-between; font: 500 14px/1 Roboto, "Segoe UI", sans-serif; color: var(--chrome); }
 .ac-right { display: flex; gap: 6px; align-items: center; }
 .ac-status svg { display: block; fill: currentColor; }
@@ -107,13 +107,47 @@ i { font-style: normal; }
 .meter .h { font-size: 20px; font-weight: 800; margin: 14px 0 0; }
 .meter .add { background: var(--accent); color: var(--on); border-radius: 8px; font-size: 20px; font-weight: 800; box-shadow: inset 0 -5px 0 #14181A; padding-bottom: 5px; }
 .meter .sheet { padding-top: 16px; border-top: 6px solid var(--accent); }
-.meter.is-entry .box { margin: 0; }
+.meter .sheet .box { margin: 0; }
 .meter .meta { gap: 22px; height: 48px; font-weight: 600; }
 .meter .meta button { height: 48px; }
 .meter .cats { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 10px; }
 .meter .cats button { height: 46px; justify-content: center; border-radius: 6px; background: var(--accent); color: var(--on); font-weight: 700; font-size: 16px; font-stretch: 88%; box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 3px #14181A; padding-top: 2px; }
 .meter .keys { gap: 6px; }
 .meter .keys button { background: var(--key); border-radius: 6px; font-size: 26px; font-weight: 700; font-stretch: 90%; padding-top: 4px; }
+
+/* Family pages. Yellow is always you. */
+.is-entry .scrim, .is-entry .sheet { z-index: 30; }
+.meter { --p2: #FFA182; --p3: #7FE3C4; }
+.meter .tabs { display: flex; padding: 3px; border-radius: 8px; background: var(--box); }
+.meter .tabs button { height: 38px; padding: 2px 12px 0; border-radius: 6px; color: #fff; font-weight: 700; font-stretch: 88%; }
+.meter .tabs .on { background: var(--accent); color: var(--on); }
+.meter .title { padding-left: 4px; gap: 4px; }
+.meter .pane { flex: none; width: 14px; height: 20px; border-radius: 2px; box-shadow: 0 0 0 3px var(--bld); margin: 0 5px 0 3px; }
+.meter .people { display: flex; gap: 8px; padding: 6px 0 10px; border-bottom: 2px solid var(--ink); }
+.meter .people > div { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 20px; }
+.meter .people b { display: block; font-size: 17px; font-stretch: 85%; }
+.meter .due + .people { padding-top: 10px; }
+.meter .h.row { margin-top: 8px; }
+.meter .updated { height: 36px; display: flex; align-items: center; font-size: 14px; font-weight: 500; color: var(--ink2); }
+.meter .share { display: flex; align-items: center; gap: 10px; }
+.meter .switch { width: 50px; height: 30px; padding: 4px; border-radius: 6px; background: var(--box); display: flex; justify-content: flex-end; }
+.meter .switch i { width: 20px; height: 22px; margin: 0; border-radius: 4px; background: var(--accent); }
+.meter.is-page { background: var(--panel); }
+.meter .body { flex: 1; overflow: hidden; padding: 4px 20px 28px; }
+.meter p { margin: 8px 0 12px; }
+.meter p.sub { margin: 10px 0 12px; }
+.meter .field { display: block; margin: 8px 0 12px; }
+.meter .field span { display: block; font-size: 14px; line-height: 20px; color: var(--ink2); }
+.meter .field b { display: block; height: 50px; padding: 14px 14px 0; border-radius: 6px; background: var(--key); font-size: 18px; font-weight: 600; }
+.meter .field .empty { color: var(--ink2); font-size: 16px; font-weight: 400; }
+.meter .part { margin-top: 18px; padding-top: 2px; border-top: 2px solid var(--ink); }
+.meter .wide { width: 100%; height: 54px; text-align: center; font-size: 18px; }
+.meter .code { display: flex; gap: 6px; margin: 8px 0 0; }
+.meter .code .w { height: 54px; font-size: 32px; letter-spacing: 1px; }
+.meter .pair { gap: 10px; margin-top: 4px; }
+.meter .pair > * { flex: 1; text-align: center; height: 56px; font-size: 18px; }
+/* Short phones: quick entry gives up height evenly, so it stays below the status bar. */
+@container phone (max-height: 700px) { .meter .sheet .w { height: 52px; font-size: 48px; } .meter .sheet .w.p { height: 38px; font-size: 30px; } .meter .sheet .rs { line-height: 52px; } .meter .sheet .keys button { height: 47px; } .meter .sheet { padding-top: 12px; padding-bottom: 24px; } }
 
 /* 4. Mumbai Local: this week's train at the platform, earlier weeks on the tracks behind. Violet is the livery and the main action. */
 .local { --ground:#D9D6E4; --ink:#1B1530; --ink2:#4E4766; --accent:#5A2A8C; --on:#FFFFFF; --panel:#F6F5F9; --rule:#CFCADD; --sheet:#F6F5F9; --key:#E5E2EE; --chrome:#1B1530; --pill:#1B1530; --neg:#B3261E; --box:#120E1C; --led:#FF9F2E; --led2:#FFE08A; --off:#2B2438; --said:#E9DFF5; --sign:#FFD21F; --coach:#FFFFFF; --coachink:#1B1530; --livery:#5A2A8C; --stripe:#B79AD6; --roof:#B9B4C8; --glass:#241E36; --pane:#453C5F; --lit1:#C98A33; --lit2:#F0A63A; --lit3:#FFE08A; --door:#171224; --pole:#C9C3D8; --gear:#4A4459; --rail:#A7A1B8; --platform:#8C869C; --line:#FFD21F; font-family: "Mukta", sans-serif; font-size: 16px; line-height: 22px; }

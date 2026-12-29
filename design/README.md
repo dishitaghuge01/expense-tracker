@@ -1,6 +1,6 @@
 # UI directions
 
-Four directions for quick entry and the home screen, each in light and dark. **None is chosen yet.** On 30 December the owner narrowed it down to Auto meter and Mumbai Local. The owner picks one, or a mix, before any app code changes. All names and amounts are made up.
+Four directions for quick entry and the home screen, each in light and dark. **The owner chose Auto meter on 30 December 2026.** The family pages below wait for approval; no app code changes before that. All names and amounts are made up.
 
 | | [Kolam](mockups/kolam.png) | [Masala dabba](mockups/dabba.png) | [Auto meter](mockups/meter.png) | [Mumbai Local](mockups/local.png) |
 |---|---|---|---|---|
@@ -18,6 +18,19 @@ The fonts are under the SIL Open Font License, include ₹ and come from familie
 - The number pad is part of the box instead of the phone's keyboard, so categories never move or get covered. The phone's keyboard would open only for a note.
 - Limits that need attention come before the entries. Other settings move behind the three dots.
 
-**Checked:** drawn at the vivo's size (393 × 870 dp) with contrast, clipping and overlap measured. Quick entry was also tried at 360 × 640 dp: Kolam and Mumbai Local fit, the other two reach the status bar. **Not checked yet:** 200% text, a screen reader, more than twelve categories, long category names, and real use on the phone.
+**Checked:** drawn at the vivo's size (393 × 870 dp) with contrast, clipping and overlap measured. Quick entry was also tried at 360 × 640 dp: All fit except Masala dabba, which reaches the status bar. Auto meter gives up a little height there. **Not checked yet:** 200% text, a screen reader, more than twelve categories, long category names, and real use on the phone.
+
+## Family pages, waiting for approval
+
+[Drawn in the Auto meter style](mockups/meter-family.png), on what the app already does:
+
+- **Mine and Family** are two sides of the home screen. Family shows the same city for shared expenses only. Someone not in a family gets “Start a family” or “Join with a code” there.
+- **Each person has a colour**, yellow always being you. Their expenses light windows in it. Lists always give the name too, so nothing depends on colour alone except the small windows in the city. More than three people need more colours.
+- **Share** sits next to the note in quick entry, so the box does not grow. It stays off for every new expense; the picture shows it on.
+- **The code** is shown on a meter. Tapping the people opens this page.
+- **Leaving:** the person who started the family is told on the page that they can only leave last, before tapping anything.
+- **No internet:** what is waiting is counted at the top and marked in the list.
+
+Also checked at 360 × 640 dp with “September”, the longest month name. New compared with the app: what each person shared in the month, added up on the phone from the shared expenses.
 
 To redraw the pages, run `node build.mjs` in `mockups` and open the HTML files in a browser. They load their fonts from Google Fonts.
