@@ -33,11 +33,13 @@ if ! grep -q '"INVITE_CODE_KEY"' <<<"$names"; then
   key="$(openssl rand -hex 32)"
   [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo 'Could not make a random key.' >&2; exit 1; }
   printf 'INVITE_CODE_KEY=%s\n' "$key" > "$secret"
-  "$cli" secrets set --remote="$project" --env-file "$secret" > /dev/null
+  said="$("$cli" secrets set --remote="$project" --env-file "$secret" --yes 2>&1)" || {
+    echo "${said//$key/HIDDEN}" >&2; exit 1;
+  }
   echo 'Made the key for invite codes.'
 fi
 
-"$cli" functions deploy api --remote="$project" --use-api --no-verify-jwt
+"$cli" functions deploy api --remote="$project" --use-api --no-verify-jwt --yes
 
 base="https://$project.supabase.co/functions/v1/api/v1"
 answer() { curl --silent --output /dev/null --max-time 20 --retry 3 --write-out '%{http_code}' "$base/$1"; }
