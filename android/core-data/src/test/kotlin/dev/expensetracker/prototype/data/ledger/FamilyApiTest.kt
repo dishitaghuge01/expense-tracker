@@ -84,6 +84,32 @@ class FamilyApiTest {
         )
     }
 
+    @Test fun familyActionsSendExactlyTheFieldsTheServerAccepts() = runBlocking {
+        val asked = mutableListOf<String>()
+        val api = FamilyApi { method, path, body ->
+            asked += listOfNotNull(method, path, body).joinToString(" ")
+            FamilyReply(
+                200,
+                if (path.endsWith("/invites")) """{"data":{"inviteId":"x","expiresAt":"2027-01-01T10:00:00.123456+00:00","code":"ABCD-EFGH-JKMN-PQRS"}}"""
+                else """{"data":{}}""",
+            )
+        }
+        api.setAlias("आशा")
+        api.create("घर")
+        api.join("abcd efgh jkmn pqrs")
+        assertEquals(FamilyInvite("ABCD-EFGH-JKMN-PQRS", Instant.parse("2027-01-01T10:00:00.123456Z")), api.invite(home))
+        api.remove(home, category)
+        api.leave(home)
+        assertEquals(
+            listOf(
+                """PATCH /v1/me {"alias":"आशा"}""", """POST /v1/households {"name":"घर"}""",
+                """POST /v1/households/join {"code":"abcd efgh jkmn pqrs"}""", "POST /v1/households/$home/invites {}",
+                "DELETE /v1/households/$home/members/$category", "POST /v1/households/$home/leave {}",
+            ),
+            asked,
+        )
+    }
+
     @Test fun refusalsKeepOnlyTheirCode() {
         val refused = failure(403, """{"error":{"code":"FORBIDDEN","message":"m","retryable":false},"requestId":"r"}""")
         assertEquals("FORBIDDEN" to false, refused.message to refused.retryable)

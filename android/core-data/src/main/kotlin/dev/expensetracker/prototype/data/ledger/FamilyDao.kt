@@ -28,8 +28,14 @@ abstract class FamilyDao(private val database: LocalLedgerDatabase) {
     @Query("SELECT * FROM family_household")
     abstract suspend fun household(): FamilyHouseholdEntity?
 
+    @Query("SELECT * FROM family_household")
+    abstract fun observeHousehold(): Flow<FamilyHouseholdEntity?>
+
     @Query("SELECT * FROM family_category ORDER BY name COLLATE NOCASE, id")
     abstract suspend fun categories(): List<FamilyCategoryEntity>
+
+    @Query("SELECT * FROM family_category")
+    abstract fun observeCategories(): Flow<List<FamilyCategoryEntity>>
 
     @Query("SELECT * FROM family_transaction ORDER BY reportDate DESC, id")
     abstract fun observeTransactions(): Flow<List<FamilyTransactionEntity>>
@@ -97,7 +103,36 @@ abstract class FamilyDao(private val database: LocalLedgerDatabase) {
         AND sharedId NOT IN (SELECT itemKey FROM family_outbox)""")
     protected abstract suspend fun markMissingPrivate()
 
+    @Query("SELECT id FROM local_transaction WHERE sharedId = :sharedId")
+    protected abstract suspend fun ownId(sharedId: UUID): UUID?
+
     // ---- What the user does.
+
+    /** Saves a new expense and shares it, or does neither. */
+    @Transaction
+    internal open suspend fun recordShared(record: LocalTransactionEntity) {
+        database.ledger().recordManual(record)
+        shareMatching(record.id)
+    }
+
+    /** Uses the family's category like the person's own, or its "Other" when there is none. Returns its name. */
+    @Transaction
+    open suspend fun shareMatching(expenseId: UUID): String {
+        require(household() != null) { "NO_HOUSEHOLD" }
+        val offered = categories().filter { !it.archived }
+        val match = matching(database.ledger().transaction(expenseId)?.categoryId)
+        val category = offered.firstOrNull { it.id.toString() == match } ?: offered.firstOrNull { it.seedCode == "other" }
+        requireNotNull(category) { "CATEGORY_UNAVAILABLE" }
+        share(expenseId, category.id)
+        return category.name
+    }
+
+    /** Takes back an expense by its shared ID. One shared from an earlier phone is not in this phone's own list. */
+    @Transaction
+    open suspend fun takeBackShared(sharedId: UUID) {
+        ownId(sharedId)?.let { return takeBack(it) }
+        queueRemoval(sharedId)
+    }
 
     /** Shares an expense and its refunds. Later corrections follow by themselves. */
     @Transaction

@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 
+internal const val CODE = "ABCD-EFGH-JKMN-PQRS"
+
 /** Follows the server's rules closely enough to test the phone. The real server has its own tests. */
 internal class MadeUpFamilyServer {
     val home = UUID.randomUUID().toString()
@@ -50,6 +52,26 @@ internal class MadeUpFamilyServer {
         members += me
         note("member", me, buildJsonObject { put("alias", alias); put("role", "member"); put("joinedAt", "2026-12-26T09:30:00+00:00") })
         return FamilyConnection { method, path, body -> answer(me, method, path, body) }
+    }
+
+    /** Someone signed in who is in no family yet. They can choose a name, join with [CODE] and leave. */
+    fun stranger(): FamilyConnection {
+        val me = UUID.randomUUID().toString()
+        var alias: String? = null
+        return FamilyConnection { method, path, body ->
+            fun sent(name: String) = Json.parseToJsonElement(body!!).jsonObject.text(name)
+            when {
+                method == "PATCH" && path == "/v1/me" -> { alias = sent("alias"); answer(me, "GET", path, null) }
+                path == "/v1/households/join" && sent("code") != CODE -> error(410, "INVITE_INVALID")
+                path == "/v1/households/join" -> {
+                    members += me
+                    note("member", me, buildJsonObject { put("alias", alias!!); put("role", "member"); put("joinedAt", "2026-12-26T09:30:00+00:00") })
+                    answer(me, "GET", "/v1/me", null)
+                }
+                path == "/v1/households/$home/leave" -> { remove(alias!!); data(JsonObject(emptyMap())) }
+                else -> answer(me, method, path, body)
+            }
+        }
     }
 
     fun note(entity: String, id: String, value: JsonObject?) {

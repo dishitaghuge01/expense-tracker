@@ -1,6 +1,7 @@
 package dev.expensetracker.prototype.data.ledger
 
 import dev.expensetracker.model.TransactionKind
+import java.time.OffsetDateTime
 import java.util.Locale
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
@@ -61,9 +62,34 @@ internal class FamilyApi(private val connection: FamilyConnection) {
     @Serializable private class Refusal(val error: Reason)
     @Serializable private class Reason(val code: String, val retryable: Boolean = false)
     @Serializable private class Mutations(val mutations: List<FamilyMutation>)
+    @Serializable private class Alias(val alias: String)
+    @Serializable private class Named(val name: String)
+    @Serializable private class Code(val code: String)
+    @Serializable private class Invite(val code: String, val expiresAt: String)
     @Serializable private class Results(val results: List<FamilyResult>)
 
     suspend fun me(): FamilyMe = ask("GET", "/v1/me", null, Answer.serializer(FamilyMe.serializer()))
+
+    suspend fun setAlias(alias: String): FamilyMe =
+        ask("PATCH", "/v1/me", json.encodeToString(Alias.serializer(), Alias(alias)), Answer.serializer(FamilyMe.serializer()))
+
+    suspend fun create(name: String): FamilyMe =
+        ask("POST", "/v1/households", json.encodeToString(Named.serializer(), Named(name)), Answer.serializer(FamilyMe.serializer()))
+
+    suspend fun join(code: String): FamilyMe =
+        ask("POST", "/v1/households/join", json.encodeToString(Code.serializer(), Code(code)), Answer.serializer(FamilyMe.serializer()))
+
+    suspend fun invite(household: String): FamilyInvite =
+        ask("POST", "/v1/households/$household/invites", "{}", Answer.serializer(Invite.serializer()))
+            .let { FamilyInvite(it.code, OffsetDateTime.parse(it.expiresAt).toInstant()) }
+
+    suspend fun leave(household: String) {
+        ask("POST", "/v1/households/$household/leave", "{}", Answer.serializer(JsonObject.serializer()))
+    }
+
+    suspend fun remove(household: String, member: String) {
+        ask("DELETE", "/v1/households/$household/members/$member", null, Answer.serializer(JsonObject.serializer()))
+    }
 
     suspend fun pull(household: String, cursor: Long): FamilyPage =
         ask("GET", "/v1/households/$household/sync?cursor=$cursor&limit=200", null, Answer.serializer(FamilyPage.serializer()))

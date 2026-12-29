@@ -37,6 +37,7 @@ data class ExpenseEntry(
     val date: LocalDate, val version: Long, val forWhom: String? = null,
     /** The expense this money came back for. Null for an ordinary expense. */
     val refundOf: UUID? = null,
+    val shared: Boolean = false,
 ) {
     /** What it does to the total: a refund lowers it. */
     val effectPaise: Long get() = if (refundOf == null) amountPaise else -amountPaise
@@ -138,11 +139,16 @@ class ExpenseStore internal constructor(
         ledger().restoreCategory(id)
     }
 
-    /** Returns the new entry's ID; its version is 1 until edited. */
-    suspend fun add(amountPaise: Long, categoryId: UUID, note: String, date: LocalDate, forWhom: String = ""): UUID {
+    /** The household, reached through [connection]. Make one and keep it. */
+    fun family(connection: FamilyConnection) = Family(connection, ::database)
+
+    /** Returns the new entry's ID; its version is 1 until edited. With [share] it is saved and shared, or neither. */
+    suspend fun add(
+        amountPaise: Long, categoryId: UUID, note: String, date: LocalDate, forWhom: String = "", share: Boolean = false,
+    ): UUID {
         requireNotFuture(date)
         val record = ManualEntry.create(amountPaise, categoryId, note, date, clock.instant(), forWhom)
-        ledger().recordManual(record)
+        if (share) database().family().recordShared(record) else ledger().recordManual(record)
         afterChange()
         return record.id
     }
@@ -445,7 +451,7 @@ class ExpenseStore internal constructor(
 
         private fun entry(row: LocalTransactionEntity, names: Map<UUID, String>) = ExpenseEntry(
             row.id, row.amountPaise, row.merchantLabel, row.categoryId, names[row.categoryId], row.reportDate,
-            row.localVersion, row.beneficiaryLabel, row.refundOfId,
+            row.localVersion, row.beneficiaryLabel, row.refundOfId, shared = row.sharedId != null,
         )
 
         private fun accounting(row: LocalTransactionEntity) = AccountingRecord(
