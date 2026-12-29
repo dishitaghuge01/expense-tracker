@@ -1,5 +1,5 @@
 /* One screen is the test phone: 1080 x 2392 pixels, 393 x 870 dp. */
-@import url("https://fonts.googleapis.com/css2?family=Eczar:wght@400..800&family=Baloo+2:wght@400..800&family=Anek+Latin:wdth,wght@75..125,100..800&display=block");
+@import url("https://fonts.googleapis.com/css2?family=Eczar:wght@400..800&family=Baloo+2:wght@400..800&family=Anek+Latin:wdth,wght@75..125,100..800&family=Mukta:wght@400;500;600;700;800&display=block");
 :root { --screen-w: 393px; --screen-h: 870px; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -89,8 +89,8 @@ i { font-style: normal; }
 .dabba .keys button { background: var(--key); border-radius: 18px; font-size: 25px; font-weight: 700; height: 48px; }
 
 /* 3. Auto meter: a ride through the month. Yellow is the auto and the main action. */
-.meter { --ground:#CFE0EA; --ink:#14181A; --ink2:#43525A; --accent:#FFC61A; --on:#14181A; --panel:#F5F8FA; --rule:#C3D0D7; --sheet:#F5F8FA; --key:#E1EAEF; --chrome:#14181A; --pill:#14181A; --box:#14181A; --wheel:#262C2F; --fig:#FFFFFF; --bld:#8FA9B7; --bld2:#A9BFCB; --win:#DCE9F0; --road:#3B474D; --mark:#F5F8FA; --body:#1F6B45; --leaf:#6E9C7E; --trunk:#5D7468; --lamp:#FFFFFF; font-family: "Anek Latin", sans-serif; font-size: 16px; line-height: 22px; }
-.meter[data-mode=dark] { --ground:#101517; --ink:#F2F5F6; --ink2:#A7B3B8; --panel:#1A2124; --rule:#2F393D; --sheet:#1A2124; --key:#283135; --chrome:#F2F5F6; --pill:#F2F5F6; --box:#000; --wheel:#22292C; --bld:#263136; --bld2:#1D2629; --win:#FFD869; --road:#2A3337; --mark:#B4BFC3; --leaf:#2B4A3A; --trunk:#1F3329; --lamp:#FFD869; }
+.meter { --ground:#CFE0EA; --ink:#14181A; --ink2:#43525A; --accent:#FFC61A; --on:#14181A; --panel:#F5F8FA; --rule:#C3D0D7; --sheet:#F5F8FA; --key:#E1EAEF; --chrome:#14181A; --pill:#14181A; --box:#14181A; --wheel:#262C2F; --fig:#FFFFFF; --bld:#48626F; --bld2:#587482; --win:#6B8694; --lit:#FFD23F; --post:#7F98A5; --road:#3B474D; --mark:#F5F8FA; --body:#1F6B45; --leaf:#6E9C7E; --trunk:#5D7468; --lamp:#FFFFFF; font-family: "Anek Latin", sans-serif; font-size: 16px; line-height: 22px; }
+.meter[data-mode=dark] { --ground:#101517; --ink:#F2F5F6; --ink2:#A7B3B8; --panel:#1A2124; --rule:#2F393D; --sheet:#1A2124; --key:#283135; --chrome:#F2F5F6; --pill:#F2F5F6; --box:#000; --wheel:#22292C; --bld:#2B383E; --bld2:#222D32; --win:#3E4D54; --lit:#FFD23F; --post:#3E4D54; --road:#2A3337; --mark:#B4BFC3; --leaf:#2B4A3A; --trunk:#1F3329; --lamp:#FFD869; }
 .meter .month { font-size: 22px; font-weight: 700; font-stretch: 100%; }
 .meter .city { display: block; flex: none; }
 .meter .box { margin: 2px 20px 0; padding: 10px 12px 10px; border-radius: 10px; background: var(--box); color: var(--fig); flex: none; }
@@ -114,3 +114,31 @@ i { font-style: normal; }
 .meter .cats button { height: 46px; justify-content: center; border-radius: 6px; background: var(--accent); color: var(--on); font-weight: 700; font-size: 16px; font-stretch: 88%; box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 3px #14181A; padding-top: 2px; }
 .meter .keys { gap: 6px; }
 .meter .keys button { background: var(--key); border-radius: 6px; font-size: 26px; font-weight: 700; font-stretch: 90%; padding-top: 4px; }
+
+/* 4. Mumbai Local: this week's train at the platform, earlier weeks on the tracks behind. Violet is the livery and the main action. */
+.local { --ground:#D9D6E4; --ink:#1B1530; --ink2:#4E4766; --accent:#5A2A8C; --on:#FFFFFF; --panel:#F6F5F9; --rule:#CFCADD; --sheet:#F6F5F9; --key:#E5E2EE; --chrome:#1B1530; --pill:#1B1530; --neg:#B3261E; --box:#120E1C; --led:#FF9F2E; --led2:#FFE08A; --off:#2B2438; --said:#E9DFF5; --sign:#FFD21F; --coach:#FFFFFF; --coachink:#1B1530; --livery:#5A2A8C; --stripe:#B79AD6; --roof:#B9B4C8; --glass:#241E36; --pane:#453C5F; --lit1:#C98A33; --lit2:#F0A63A; --lit3:#FFE08A; --door:#171224; --pole:#C9C3D8; --gear:#4A4459; --rail:#A7A1B8; --platform:#8C869C; --line:#FFD21F; font-family: "Mukta", sans-serif; font-size: 16px; line-height: 22px; }
+.local[data-mode=dark] { --ground:#120F1C; --ink:#F3F0FA; --ink2:#B4ACC9; --accent:#C6A2EC; --on:#1B1030; --panel:#1C182A; --rule:#342D49; --sheet:#1C182A; --key:#2B2540; --chrome:#F3F0FA; --pill:#F3F0FA; --neg:#FF9C90; --box:#060409; --off:#211B2C; --coach:#3A334D; --coachink:#F3F0FA; --livery:#6B3AA0; --stripe:#8E68B8; --roof:#4A4260; --glass:#0D0A15; --pane:#2A2340; --door:#07050C; --pole:#6F6787; --gear:#2A2439; --rail:#3A334D; --platform:#3A364A; --line:#D9B21A; }
+.local .top { padding-left: 20px; }
+.local .month { height: 40px; padding: 2px 12px 0 14px; border-radius: 5px; background: var(--sign); color: #14110A; box-shadow: inset 0 0 0 2px var(--sign), inset 0 0 0 4px #14110A; font-size: 20px; font-weight: 700; }
+.local .board { margin: 2px 20px 0; padding: 12px 14px 8px; border-radius: 6px; background: var(--box); flex: none; }
+.local .board svg { display: block; }
+.local .said { display: flex; justify-content: space-between; margin-top: 7px; color: var(--said); font-size: 15px; line-height: 20px; font-weight: 500; }
+.local .yard { display: block; flex: none; margin-top: 8px; }
+.local .list { background: var(--panel); padding: 8px 20px 0; }
+.local .sub { font-size: 14px; line-height: 18px; color: var(--ink2); }
+.local .due { border-bottom: 1px solid var(--rule); padding-bottom: 8px; min-height: 60px; }
+.local .small-btn { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--key); font-weight: 700; }
+.local .v { font-weight: 700; font-size: 17px; }
+.local .over { color: var(--neg); }
+.local .h { font-size: 19px; font-weight: 800; margin: 14px 0 0; }
+.local .add { background: var(--accent); color: var(--on); border-radius: 29px; font-size: 20px; font-weight: 700; }
+.local .sheet { padding-top: 16px; border-top: 6px solid var(--livery); }
+.local.is-entry .board { margin: 0; padding-bottom: 12px; }
+.local .meta { gap: 22px; height: 48px; font-weight: 600; }
+.local .meta button { height: 48px; }
+/* The line map above the doors: every category is a stop. */
+.local .cats { grid-template-columns: repeat(3, 1fr); margin: 0 -20px 10px; padding: 0 12px; background: linear-gradient(var(--accent), var(--accent)) 0 11px / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) 0 61px / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) 0 111px / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) 0 161px / 100% 4px no-repeat; }
+.local .cats button { height: 50px; font-size: 16px; line-height: 20px; font-weight: 600; }
+.local .cats button::before { content: ""; width: 18px; height: 18px; margin: 4px 0 1px; border-radius: 50%; background: var(--sheet); box-shadow: inset 0 0 0 4px var(--accent); flex: none; }
+.local .keys { gap: 6px; }
+.local .keys button { background: var(--key); border-radius: 10px; font-size: 25px; font-weight: 700; }

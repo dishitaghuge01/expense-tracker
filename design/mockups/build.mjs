@@ -1,13 +1,16 @@
-// Writes kolam.html, dabba.html and meter.html. All names and amounts are made up.
+// Writes kolam.html, dabba.html, meter.html and local.html. All names and amounts are made up.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 
 const DAYS = [12486, 312, 0, 1240.5, 865, 1420, 96, 540, 0, 274, 688, 1935, 760, 118, 405, 0, 352, 1799, 1104, 640, 0, 231, 478, 2020, 552, 260];
+// How many expenses each day has. Auto meter and Mumbai Local light one window for each.
+const COUNT = [2, 3, 0, 4, 2, 5, 1, 4, 0, 2, 5, 6, 3, 1, 3, 0, 2, 4, 7, 3, 0, 2, 3, 5, 3, 2];
 const TODAY = 26, FIRST = 1, LENGTH = 31; // December 2026 starts on a Tuesday.
 const TOTAL = ["28,575", ".50"];
 const CATS = ["Groceries", "Eating out", "Transport", "Chai", "Shopping", "Utilities", "Housing", "Healthcare", "Education", "Family", "Pets", "Other"];
 if (DAYS.reduce((a, b) => a + b) !== 28575.5) throw new Error("the days must add up to the total");
+if (DAYS.some((v, i) => (v > 0) !== (COUNT[i] > 0))) throw new Error("a day has expenses or it does not");
 
 const status = `<div class="ac-status"><span>8:42</span><span class="ac-right"><svg width="16" height="12"><path d="M8 11 1 3a10 10 0 0 1 14 0Z"/></svg><svg width="13" height="12"><path d="M12 0v12H0Z"/></svg><svg width="9" height="14"><path d="M3 0h3v1.500h2A1 1 0 0 1 9 2.500V13a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V2.500a1 1 0 0 1 1-1h2Z"/></svg></span></div><div class="ac-island"></div><div class="ac-home"></div>`;
 const more = `<button class="icon-btn" aria-label="More"><svg width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>`;
@@ -90,29 +93,92 @@ page("dabba",
   (m) => `<div class="home">${top}<div class="total n">₹${TOTAL[0]}<small>${TOTAL[1]}</small></div><div class="tin"><svg width="353" height="353">${steel("h" + m)}<circle cx="176.500" cy="176.500" r="176" fill="url(#rimh${m})"/><circle cx="176.500" cy="176.500" r="169" fill="url(#plateh${m})"/>${TIN.map(([c, x, y, , f]) => `<g transform="translate(${x} ${y})">${bowl(c, 39, f, "h" + m)}</g>`).join("")}</svg>${TIN.map(([c, x, y, v]) => `<div class="bowl-t n" style="left:${x}px;top:${y + 41}px">${c}<br><b>${v}</b></div>`).join("")}</div><div class="list" data-scrolls>${due}<div class="line"><div class="grow">Eating out<div class="sub">₹415 over your ₹3,000 limit</div></div><div class="v n" style="color:var(--neg)">₹3,415.00</div></div>${entries}</div></div><div class="foot"><button class="add">Add expense</button></div>`,
   (m) => `${behind}<div class="sheet"><div class="amt n">₹140</div><div class="meta row"><button>Today${chev}</button><button>Add a note</button></div><div class="cats">${CATS.map((c, i) => `<button><svg width="52" height="52" viewBox="-26 -26 52 52">${i ? "" : steel("e" + m)}${bowl(c, 25, 0.75, "e" + m)}</svg>${c}</button>`).join("")}</div>${keys}</div>`);
 
-// ---- Auto meter. One building a day; the auto is parked at today.
-function city(mode) {
-  const w = 393, base = 172, step = (w - 24) / LENGTH, next = rand(41); let out = "";
+// ---- Auto meter. One building a day, one lit window an expense; the auto is on the road below today.
+function city() {
+  const w = 393, base = 158, step = (w - 24) / LENGTH, row = 7.5; let out = "";
   for (let d = 1; d <= LENGTH; d++) {
-    const x = 12 + (d - 1) * step, v = DAYS[d - 1] ?? 0;
+    const x = 12 + (d - 1) * step, v = DAYS[d - 1] ?? 0, m = x + step / 2;
     if (!v) {
       // Nothing spent: a tree. Still to come: a street lamp.
-      const m = (x + step / 2).toFixed(1);
-      out += d < TODAY ? `<rect x="${m - 1}" y="${base - 12}" width="2" height="12" style="fill:var(--trunk)"/><circle cx="${m}" cy="${base - 17}" r="6.500" style="fill:var(--leaf)"/>`
-        : d > TODAY + 1 ? `<path d="M${m} ${base}v-26h5" fill="none" stroke-width="1.800" style="stroke:var(--bld)"/><circle cx="${+m + 5}" cy="${base - 24}" r="2.600" style="fill:var(--lamp)"/>` : "";
+      out += d < TODAY ? `<rect x="${(m - 1).toFixed(1)}" y="${base - 12}" width="2" height="12" style="fill:var(--trunk)"/><circle cx="${m.toFixed(1)}" cy="${base - 17}" r="5.500" style="fill:var(--leaf)"/>`
+        : `<path d="M${m.toFixed(1)} ${base}v-26h5" fill="none" stroke-width="1.800" style="stroke:var(--post)"/><circle cx="${(m + 5).toFixed(1)}" cy="${base - 24}" r="2.600" style="fill:var(--lamp)"/>`;
       continue;
     }
-    // Heights are compressed, so rent does not flatten every other day.
-    const h = 12 + v ** 0.42 * 2.7;
-    out += `<rect x="${(x + 0.75).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(step - 1.5).toFixed(1)}" height="${h.toFixed(1)}" style="fill:var(${d % 3 ? "--bld" : "--bld2"})"/>`;
-    for (let y = base - h + 5; y < base - 6; y += 8) for (const o of [2.6, 6.9]) if (next() > (mode === "dark" ? 0.55 : 0.25)) out += `<rect x="${(x + o).toFixed(1)}" y="${y.toFixed(1)}" width="2.600" height="4" style="fill:var(--win)"/>`;
+    // Heights are compressed, so rent does not flatten every other day. Never too low for its windows.
+    const n = COUNT[d - 1], h = Math.max(9 + Math.ceil(n / 2) * row, Math.min(150, 10 + v ** 0.42 * 2.65)), top = base - h;
+    out += `<rect x="${(x + 0.6).toFixed(1)}" y="${top.toFixed(1)}" width="${(step - 1.2).toFixed(1)}" height="${h.toFixed(1)}" style="fill:var(${d % 2 ? "--bld" : "--bld2"})"/>`;
+    for (let k = 0; top + 4 + Math.floor(k / 2) * row < base - 7; k++)
+      out += `<rect x="${(x + (k % 2 ? 6.5 : 2.2)).toFixed(1)}" y="${(top + 4 + Math.floor(k / 2) * row).toFixed(1)}" width="3.300" height="4.800" style="fill:var(${k < n ? "--lit" : "--win"})"/>`;
   }
-  const ax = 12 + (TODAY - 1) * step - 26;
-  const auto = `<g transform="translate(${ax.toFixed(1)} 131)"><path d="M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z" fill="#FFC61A"/><path d="M12 24V12c0-2 1-3 3-3h11v15Z" fill="#14181A"/><path d="M30 9h5c3 0 5 1 7 5l4 8H30Z" style="fill:var(--win)"/><path d="M3 24h52l4 9c1 3 0 5-3 5H7c-3 0-5-2-5-5Z" style="fill:var(--body)"/><path d="M56 27l3 4h-4Z" fill="#FFF3C4"/><circle cx="15" cy="39" r="7" fill="#14181A"/><circle cx="15" cy="39" r="2.800" fill="#C9D3D7"/><circle cx="49" cy="39" r="7" fill="#14181A"/><circle cx="49" cy="39" r="2.800" fill="#C9D3D7"/></g>`;
-  const marks = [1, 8, 15, 22, 29].map((d) => `<text x="${(12 + (d - 0.5) * step).toFixed(1)}" y="193" text-anchor="middle" fill="currentColor" style="color:var(--mark)" font-size="13" font-weight="600">${d}</text>`).join("");
-  return `<svg class="city" width="${w}" height="202">${out}<rect y="${base}" width="${w}" height="30" style="fill:var(--road)"/>${marks}${auto}</svg>`;
+  const at = 12 + (TODAY - 0.5) * step, ax = Math.max(4, Math.min(w - 54, at - 26));
+  const auto = `<g transform="translate(${ax.toFixed(1)} 160) scale(.84)"><path d="M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z" fill="#FFC61A"/><path d="M12 24V12c0-2 1-3 3-3h11v15Z" fill="#14181A"/><path d="M30 9h5c3 0 5 1 7 5l4 8H30Z" fill="#DCE9F0"/><path d="M3 24h52l4 9c1 3 0 5-3 5H7c-3 0-5-2-5-5Z" style="fill:var(--body)"/><path d="M56 27l3 4h-4Z" fill="#FFF3C4"/><circle cx="15" cy="39" r="7" fill="#14181A"/><circle cx="15" cy="39" r="2.800" fill="#C9D3D7"/><circle cx="49" cy="39" r="7" fill="#14181A"/><circle cx="49" cy="39" r="2.800" fill="#C9D3D7"/></g>`;
+  const marks = [1, 8, 15, 22, 29].filter((d) => Math.abs(12 + (d - 0.5) * step - ax - 25) > 34).map((d) => `<text x="${(12 + (d - 0.5) * step).toFixed(1)}" y="180" text-anchor="middle" style="fill:var(--mark)" font-size="14" font-weight="600">${d}</text>`).join("");
+  return `<svg class="city" width="${w}" height="204" role="img" aria-label="December, day by day">${out}<rect y="${base}" width="${w}" height="46" style="fill:var(--road)"/>${marks}${auto}</svg>`;
 }
 const wheels = (text, small) => `<div class="wheels n"><span class="rs">₹</span>${[...text].map((c) => (c === "," ? "" : `<span class="w ${c === "_" ? "off" : ""}">${c === "_" ? 0 : c}</span>`)).join("")}${[...small].map((c) => `<span class="w p">${c}</span>`).join("")}</div>`;
 page("meter",
-  (m) => `<div class="home">${top}<div class="box">${wheels("28,575", "50")}</div>${city(m)}<div class="list" data-scrolls>${due}${line("Eating out", "₹415 over your ₹3,000 limit", "₹3,415.00")}${line("Transport", "₹624 left of ₹2,500", "₹1,876.00")}${entries}</div></div><div class="foot"><button class="add">Add expense</button></div>`,
+  () => `<div class="home">${top}<div class="box">${wheels("28,575", "50")}</div>${city()}<div class="list" data-scrolls>${due}${line("Eating out", "₹415 over your ₹3,000 limit", "₹3,415.00")}${line("Transport", "₹624 left of ₹2,500", "₹1,876.00")}${entries}</div></div><div class="foot"><button class="add">Add expense</button></div>`,
   () => `${behind}<div class="sheet"><div class="box">${wheels("__140", "00")}</div><div class="meta row"><button>Today${chev}</button><button>Add a note</button></div><div class="cats">${CATS.map((c) => `<button>${c}</button>`).join("")}</div>${keys}</div>`);
+
+// ---- Mumbai Local. One coach a week, a stretch between two doors is a day, one lit window an expense.
+const DOTS = {
+  0: "01110 10001 10001 10001 10001 10001 01110", 1: "00100 01100 00100 00100 00100 00100 01110", 2: "01110 10001 00001 00110 01000 10000 11111", 3: "01110 10001 00001 00110 00001 10001 01110",
+  4: "00010 00110 01010 10010 11111 00010 00010", 5: "11111 10000 11110 00001 00001 10001 01110", 6: "00110 01000 10000 11110 10001 10001 01110", 7: "11111 00001 00010 00100 01000 01000 01000",
+  8: "01110 10001 10001 01110 10001 10001 01110", 9: "01110 10001 10001 01111 00001 00010 01100", ".": "0 0 0 0 0 0 1", ",": "00 00 00 00 01 01 10", "₹": "111110 000100 111110 000100 111000 010000 001100",
+};
+// The lamps of a platform indicator. Unlit ones stay faintly visible, as on the real thing.
+function indicator(text) {
+  const P = 6, cols = 54, lit = new Map(); let c = 0, small = false;
+  for (const ch of text) { small ||= ch === "."; const g = DOTS[ch].split(" "); g.forEach((bits, y) => [...bits].forEach((b, x) => b === "1" && lit.set(`${c + x},${y}`, small))); c += g[0].length + 1; }
+  let off = "", on = "", paise = "";
+  for (let y = 0; y < 7; y++) for (let x = 0; x < cols; x++) { const dot = `<circle cx="${x * P + 3}" cy="${y * P + 3}" r="2.500"/>`; const at = lit.get(`${x},${y}`); if (at === undefined) off += dot; else if (at) paise += dot; else on += dot; }
+  return `<svg width="${cols * P}" height="${7 * P}" role="img" aria-label="${text.replace("₹", "")} rupees"><g style="fill:var(--off)">${off}</g><g style="fill:var(--led)">${on}</g><g style="fill:var(--led2)">${paise}</g></svg>`;
+}
+// Bigger expenses shine brighter. A made-up split of each day, since the picture only needs three steps.
+const shine = (d, k) => { const share = (DAYS[d - 1] / COUNT[d - 1]) * (k % 3 === 0 ? 1.5 : k % 3 === 1 ? 0.9 : 0.6); return share < 100 ? "--lit1" : share < 500 ? "--lit2" : "--lit3"; };
+function panes(d, x, y, width, cols, pw, ph, gap) {
+  const n = COUNT[d - 1] ?? 0, rows = Math.max(2, Math.ceil(n / cols)), left = x + (width - cols * pw - (cols - 1) * gap) / 2; let out = "";
+  for (let k = 0; k < rows * cols; k++) out += `<rect x="${(left + (k % cols) * (pw + gap)).toFixed(1)}" y="${(y + Math.floor(k / cols) * (ph + gap)).toFixed(1)}" width="${pw}" height="${ph}" rx="1" style="fill:var(${k < n ? shine(d, k) : "--pane"})"/>`;
+  return out;
+}
+function trains() {
+  const w = 393, x0 = 40, step = 48, cell = (d) => (d + FIRST - 1), week = (d) => Math.floor(cell(d) / 7), now = week(TODAY);
+  let out = "", y = 6;
+  for (let r = 0; r <= now; r++) {
+    const days = Array.from({ length: LENGTH }, (_, i) => i + 1).filter((d) => week(d) === r), first = days[0], front = r === now;
+    const a = x0 + (cell(first) % 7) * step, last = front ? TODAY : days.at(-1), b = x0 + (cell(last) % 7 + 1) * step;
+    out += `<text x="28" y="${y + (front ? 44 : 18)}" text-anchor="end" style="fill:var(--ink2)" font-size="15" font-weight="600">${first}</text>`;
+    if (!front) {
+      // Earlier weeks wait on the tracks behind.
+      out += `<path d="M0 ${y + 32}H${w}" stroke-width="2" style="stroke:var(--rail)"/><rect x="${a}" y="${y}" width="${b - a}" height="28" rx="4" style="fill:var(--coach)"/><rect x="${a}" y="${y + 22}" width="${b - a}" height="4" style="fill:var(--livery)"/><rect x="${a + 3}" y="${y + 3}" width="${b - a - 6}" height="17" rx="2" style="fill:var(--glass)"/>`;
+      for (const d of days) { const x = x0 + (cell(d) % 7) * step; if (d !== first) out += `<rect x="${x - 1.5}" y="${y}" width="3" height="28" style="fill:var(--coach)"/>`; out += panes(d, x, y + 5, step, 4, 8, 6, 1.6); }
+      for (let x = a + 14; x < b - 8; x += 48) out += `<path d="M${x} ${y + 29.500}h20" stroke-width="3" style="stroke:var(--gear)"/>`;
+      y += 38; continue;
+    }
+    // This week's train stands at the platform, and its cab is at today.
+    y += 4;
+    const nose = 26, T = y, B = y + 62;
+    out += `<path d="M0 ${T}H${b}c9 0 13 4 16 13l${nose - 18} 29c2 7 2 14 1 20H0Z" style="fill:var(--coach)"/><path d="M0 ${T}H${b}c4 0 7 1 9 3H0Z" style="fill:var(--roof)"/>`;
+    out += `<path d="M0 ${B - 21}H${b + nose - 3}l1.500 13H0Z" style="fill:var(--livery)"/><path d="M0 ${B - 5}H${b + nose - 1}v2H0Z" style="fill:var(--stripe)"/>`;
+    out += `<path d="M${b + 5} ${T + 9}h6l8 25h-14Z" style="fill:var(--glass)"/><circle cx="${b + nose - 9}" cy="${B - 14.5}" r="3.200" fill="#FFF3C4"/>`;
+    out += `<rect x="0" y="${T + 7}" width="${b - 1}" height="31" style="fill:var(--glass)"/>`;
+    for (let d = first; d <= TODAY; d++) {
+      const x = x0 + (cell(d) % 7) * step;
+      out += panes(d, x + 4, T + 9.500, step - 8, 4, 8, COUNT[d - 1] > 8 ? 7.4 : 12.4, 1.6);
+      // An open door with its pole, between two days.
+      if (d > first) out += `<rect x="${x - 4}" y="${T + 5}" width="8" height="${B - T - 8}" style="fill:var(--coach)"/><rect x="${x - 2.500}" y="${T + 7}" width="5" height="${B - T - 11}" style="fill:var(--door)"/><path d="M${x} ${T + 7}V${B - 4}" stroke-width="1" style="stroke:var(--pole)"/>`;
+      out += `<text x="${x + step / 2}" y="${B - 10}" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">${"MTWTFSS"[cell(d) % 7]}</text>`;
+    }
+    out += `<rect x="0" y="${T + 5}" width="${x0 + 1}" height="35" style="fill:var(--coach)"/><text x="28" y="${T + 29}" text-anchor="end" style="fill:var(--coachink)" font-size="15" font-weight="600">${first}</text>`;
+    out += `<path d="M0 ${B + 1}H${b + nose - 4}v3H0Z" style="fill:var(--gear)"/>`;
+    // The platform, with its yellow line.
+    y = B + 4;
+    out += `<rect y="${y}" width="${w}" height="16" style="fill:var(--platform)"/><path d="M0 ${y + 4}H${w}" stroke-width="5" style="stroke:var(--line)"/>`;
+    y += 12;
+  }
+  return `<svg class="yard" width="${w}" height="${y}" role="img" aria-label="December, week by week">${out}</svg>`;
+}
+const EXPENSES = COUNT.reduce((a, b) => a + b);
+page("local",
+  () => `<div class="home"><div class="top"><button class="month">December${chev}</button><span class="grow"></span>${more}</div><div class="board">${indicator("₹28,575.50")}<div class="said"><span>${EXPENSES} expenses</span><span>5 days to go</span></div></div>${trains()}<div class="list" data-scrolls>${due}${line("Eating out", "₹415 over your ₹3,000 limit", "₹3,415.00", "over")}${line("Transport", "₹624 left of ₹2,500", "₹1,876.00")}${entries}</div></div><div class="foot"><button class="add">Add expense</button></div>`,
+  () => `${behind}<div class="sheet"><div class="board">${indicator("₹140.00")}</div><div class="meta row"><button>Today${chev}</button><button>Add a note</button></div><div class="cats">${CATS.map((c) => `<button>${c}</button>`).join("")}</div>${keys}</div>`);
