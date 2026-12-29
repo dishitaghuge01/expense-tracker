@@ -1,5 +1,8 @@
 package dev.expensetracker.model
 
+/** [typedRupees] and [typedPaise] count the digits that were typed; the others are only there to fill the meter. */
+data class MeterReading(val rupees: String, val typedRupees: Int, val paise: String, val typedPaise: Int)
+
 /** Rules for the quick-entry amount box. Exact paise only; never rounds what was typed. */
 object AmountInput {
     private val partial = Regex("[0-9]{0,10}(?:\\.[0-9]{0,2})?")
@@ -7,6 +10,16 @@ object AmountInput {
     /** The text to show after an edit, or null when the edit should be ignored. Accepts pasted "₹1,250". */
     fun accept(typed: String): String? =
         typed.filterNot { it == ',' || it == '₹' || it.isWhitespace() }.takeIf(partial::matches)
+
+    /** One key of the number pad. A key that would break the amount changes nothing. */
+    fun press(text: String, key: Char): String = accept((if (text == "0" && key != '.') "" else text) + key) ?: text
+
+    /** What the meter shows for a half-typed amount: at least five rupee digits, and always two for paise. */
+    fun reading(text: String): MeterReading {
+        val rupees = text.substringBefore('.')
+        val paise = text.substringAfter('.', "")
+        return MeterReading(rupees.padStart(5, '0'), rupees.length, paise.padEnd(2, '0'), paise.length)
+    }
 
     /** Paise for a complete, in-range amount, otherwise null. */
     fun paise(text: String): Long? = try {

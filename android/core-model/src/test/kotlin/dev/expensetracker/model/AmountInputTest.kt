@@ -23,6 +23,29 @@ class AmountInputTest {
         for (text in listOf("", ".", "0", "0.00", "1000000000.01")) assertNull(text, AmountInput.paise(text))
     }
 
+    @Test fun `the number pad builds the same amounts as typing`() {
+        fun keys(keys: String) = keys.fold("", AmountInput::press)
+        assertEquals("140", keys("140"))
+        assertEquals("140.50", keys("140.50"))
+        assertEquals("a third decimal and a second point do nothing", "4.50", keys("4.5.07"))
+        assertEquals("a leading zero goes away", "5", keys("005"))
+        assertEquals("0.5", keys("0.5"))
+        assertEquals(50L, AmountInput.paise(keys(".5")))
+        assertEquals("1234567890", keys("12345678901"))
+    }
+
+    @Test fun `the meter shows what would be saved`() {
+        assertEquals(MeterReading("00000", 0, "00", 0), AmountInput.reading(""))
+        assertEquals(MeterReading("00140", 3, "00", 0), AmountInput.reading("140"))
+        assertEquals(MeterReading("00140", 3, "50", 1), AmountInput.reading("140.5"))
+        assertEquals(MeterReading("00000", 0, "05", 2), AmountInput.reading(".05"))
+        assertEquals(MeterReading("1234567", 7, "00", 0), AmountInput.reading("1234567."))
+        for (text in listOf("140", "140.5", "7.05", "99999.99", "1234567")) {
+            val shown = AmountInput.reading(text)
+            assertEquals(AmountInput.paise(text), AmountInput.paise("${shown.rupees}.${shown.paise}"))
+        }
+    }
+
     @Test fun `reopened amounts round trip`() {
         for (paise in listOf(1L, 5L, 50L, 100L, 45_050L, 85_000L, Inr.MAX_AMOUNT_PAISE)) {
             assertEquals(paise, AmountInput.paise(AmountInput.text(paise)))
