@@ -59,15 +59,21 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     /** Why the last try failed. */
     var problem by mutableStateOf<String?>(null)
         private set
-    /** Something that happened to the family and stays until it is dismissed. */
-    var news by mutableStateOf<String?>(null)
+    /**
+     * Something that happened to the family and stays until it is dismissed. Kept on the phone, because the background
+     * job may be the one to find out, and the app is often closed again before anyone looks.
+     */
+    var news by mutableStateOf(if (notes.getBoolean(LOST, false)) NO_LONGER_IN else null)
         private set
 
     /** Signed in and in a family, as far as this phone knows. */
     fun observeActive(): Flow<Boolean> =
         combine(account.observePerson(), family.observeBelongs()) { person, belongs -> person != null && belongs }
 
-    fun dismissNews() { news = null }
+    fun dismissNews() {
+        notes.edit { remove(LOST) }
+        news = null
+    }
 
     /** For any screen that can add or change expenses. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -117,7 +123,7 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
             notes.edit { remove(LAST) }
             lastSynced = null
             problem = null
-            news = null
+            dismissNews()
         }
     }.await()
 
@@ -130,13 +136,20 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
                 return@withLock true
             }
             triedAt = SystemClock.elapsedRealtime()
-            family.sync()?.let {
-                news = "You're no longer in “$it”. Its shared expenses are gone from this phone. Your own list is unchanged."
+            if (family.sync() != null) {
+                notes.edit { putBoolean(LOST, true) }
+                news = NO_LONGER_IN
             }
             lastSynced = Instant.now()
             notes.edit { putLong(LAST, lastSynced!!.toEpochMilli()) }
             problem = null
-            if (family.observeBelongs().first()) keepSyncing() else stopJobs()
+            if (family.observeBelongs().first()) {
+                // Old news once they are in a family again.
+                dismissNews()
+                keepSyncing()
+            } else {
+                stopJobs()
+            }
             true
         } catch (failure: CancellationException) {
             throw failure
@@ -181,6 +194,10 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
 
     internal companion object {
         private const val LAST = "last"
+        private const val LOST = "lost"
+        // Without the family's name, which stays in the encrypted storage.
+        private const val NO_LONGER_IN =
+            "You're no longer in the family. Its shared expenses are gone from this phone. Your own list is unchanged."
         // The evening reminder uses 1 and 2.
         private const val SOON = 10
         const val REGULAR = 11

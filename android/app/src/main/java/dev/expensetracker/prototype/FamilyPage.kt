@@ -150,7 +150,7 @@ fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
                     if (view.owner && !member.me) TextButton(onClick = { removing = member }) { Text("Remove") }
                 }
             }
-            if (view.owner) item(key = "invite") { Invite(syncing, requests) }
+            if (view.owner) item(key = "invite") { Invite(syncing, requests, view.members.map { it.id.toString() }) }
             item(key = "leave") {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 TextButton(onClick = { leaving = true }) { Text("Leave this family") }
@@ -238,12 +238,14 @@ private fun StartFamily(syncing: FamilySyncing, requests: Requests) {
 }
 
 @Composable
-private fun Invite(syncing: FamilySyncing, requests: Requests) {
+private fun Invite(syncing: FamilySyncing, requests: Requests, members: List<String>) {
     val context = LocalContext.current
     var code by rememberSaveable { mutableStateOf<String?>(null) }
     var until by rememberSaveable { mutableStateOf("") }
+    var membersThen by rememberSaveable { mutableStateOf(members) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val made = code
+        // Anyone new means the code is used up. In another family even your own member ID is new.
+        val made = code?.takeIf { membersThen.containsAll(members) }
         if (made != null) {
             Text(made, style = MaterialTheme.typography.titleLarge)
             Text("Works once, until $until. It isn't shown again after you leave this page.", style = MaterialTheme.typography.bodySmall)
@@ -257,6 +259,7 @@ private fun Invite(syncing: FamilySyncing, requests: Requests) {
                 requests.start {
                     val invite = syncing.family.invite()
                     until = moment.format(invite.expiresAt)
+                    membersThen = members
                     code = invite.code
                 }
             },
