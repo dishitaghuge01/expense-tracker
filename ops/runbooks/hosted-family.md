@@ -1,7 +1,8 @@
 # Hosted family server
 
-The family server runs on a Supabase project that belongs to the owner: Free plan, Mumbai (`ap-south-1`), **test use
-only**. It holds made-up or the owner's own test data until the gates below are done. Its address is not in this public
+The family server runs on a Supabase project that belongs to the owner: Free plan, **test use only**. It is in Tokyo
+(`ap-northeast-1`), not in Mumbai as planned, and a project cannot be moved. The launch project must be a new one in
+Mumbai (`ap-south-1`). This one holds made-up or the owner's own test data until the gates below are done. Its address is not in this public
 repository.
 
 ## Settings on the project
