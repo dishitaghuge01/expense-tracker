@@ -1,0 +1,290 @@
+package dev.expensetracker.prototype
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.expensetracker.model.AmountInput
+import dev.expensetracker.model.Inr
+
+/** The look the owner chose: a meter, a city and an auto. The pictures are in design/mockups. */
+@Immutable
+data class MeterColors(
+    val ink: Color, val ink2: Color, val panel: Color, val key: Color, val box: Color, val wheel: Color, val road: Color, val bad: Color,
+) {
+    /** The same in light and dark: yellow is the auto, you, and every main action. */
+    val accent = Color(0xFFFFC61A)
+    val onAccent = Color(0xFF14181A)
+    val digit = Color.White
+    val idle = Color(0xFF7B878C)
+}
+
+private val Light = MeterColors(
+    ink = Color(0xFF14181A), ink2 = Color(0xFF43525A), panel = Color(0xFFF5F8FA), key = Color(0xFFE1EAEF),
+    box = Color(0xFF14181A), wheel = Color(0xFF262C2F), road = Color(0xFF3B474D), bad = Color(0xFFA3281C),
+)
+private val Dark = MeterColors(
+    ink = Color(0xFFF2F5F6), ink2 = Color(0xFFA7B3B8), panel = Color(0xFF1A2124), key = Color(0xFF283135),
+    box = Color.Black, wheel = Color(0xFF22292C), road = Color(0xFF2A3337), bad = Color(0xFFFF9C86),
+)
+private val LocalMeter = staticCompositionLocalOf { Light }
+
+object Meter {
+    val colors: MeterColors @Composable get() = LocalMeter.current
+}
+
+@OptIn(ExperimentalTextApi::class)
+private fun anek(width: Float) = FontFamily(
+    listOf(400, 500, 600, 700, 800).map {
+        Font(R.font.anek_latin, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it), FontVariation.width(width)))
+    },
+)
+private val Anek = anek(100f)
+/** For buttons, where long names have to fit. */
+private val AnekSnug = anek(88f)
+private val AnekNarrow = anek(75f)
+
+@Composable
+fun MeterTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val meter = if (dark) Dark else Light
+    val scheme = if (dark) darkColorScheme() else lightColorScheme()
+    val plain = Typography()
+    fun TextStyle.anek() = copy(fontFamily = Anek)
+    CompositionLocalProvider(LocalMeter provides meter) {
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                primary = meter.ink, onPrimary = meter.panel, secondaryContainer = meter.accent, onSecondaryContainer = meter.onAccent,
+                surface = meter.panel, onSurface = meter.ink, onSurfaceVariant = meter.ink2, surfaceContainer = meter.key,
+                outline = meter.ink2, error = meter.bad,
+            ),
+            typography = Typography(
+                titleLarge = plain.titleLarge.anek(), titleMedium = plain.titleMedium.anek(), bodyLarge = plain.bodyLarge.anek(),
+                bodyMedium = plain.bodyMedium.anek(), bodySmall = plain.bodySmall.anek(), labelLarge = plain.labelLarge.anek(),
+                labelMedium = plain.labelMedium.anek(), labelSmall = plain.labelSmall.anek(),
+            ),
+            content = content,
+        )
+    }
+}
+
+/** An amount on the meter's wheels. Digits that were not typed are dim. */
+@Composable
+fun MeterBox(amount: String, modifier: Modifier = Modifier, low: Boolean = false) {
+    val reading = AmountInput.reading(amount)
+    val said = AmountInput.paise(amount)?.let(Inr::formatPaise) ?: "nothing yet"
+    val tall = if (low) 52.dp else 64.dp
+    val small = if (low) 38.dp else 44.dp
+    // Ten digits still fit: the wheels get narrower and the digits smaller.
+    val size = minOf(tall * 0.9f, 300.dp / reading.rupees.length)
+    Row(
+        modifier.fillMaxWidth().background(Meter.colors.box, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+            .clearAndSetSemantics { contentDescription = "Amount, $said"; liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
+    ) {
+        Box(Modifier.width(26.dp).height(tall), Alignment.CenterStart) { Digits("₹", 34.dp, Meter.colors.digit, Anek) }
+        val untyped = reading.rupees.length - reading.typedRupees
+        reading.rupees.forEachIndexed { at, digit ->
+            Wheel(digit, tall, size, if (at < untyped) Meter.colors.idle else Meter.colors.digit, 1f)
+        }
+        reading.paise.forEachIndexed { at, digit ->
+            val accent = Meter.colors.accent
+            Wheel(digit, small, small * 0.77f, if (at < reading.typedPaise) accent else accent.copy(alpha = 0.6f), 0.62f)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Wheel(digit: Char, height: Dp, size: Dp, color: Color, weight: Float) {
+    val wheel = Meter.colors.wheel
+    AnimatedContent(
+        digit, Modifier.weight(weight).height(height).clip(RoundedCornerShape(4.dp)).background(wheel).drawWithContent {
+            drawContent()
+            // The seam between the two halves of a wheel.
+            drawRect(Color.Black.copy(alpha = 0.35f), Offset(0f, this.size.height / 2 - 1.dp.toPx() / 2), Size(this.size.width, 1.dp.toPx()))
+        },
+        transitionSpec = { slideInVertically(tween(140)) { it } togetherWith slideOutVertically(tween(140)) { -it } },
+        contentAlignment = Alignment.Center, label = "wheel",
+    ) { shown -> Box(Modifier.fillMaxWidth().fillMaxHeight(), Alignment.Center) { Digits(shown.toString(), size, color, AnekNarrow) } }
+}
+
+/** Sized in dp, not sp: the meter is a picture of an amount that is also read out, and its wheels cannot grow. */
+@Composable
+private fun Digits(text: String, size: Dp, color: Color, family: FontFamily) {
+    val font = with(LocalDensity.current) { size.toSp() }
+    Text(
+        text, Modifier.offset(y = size * 0.04f), color, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+        style = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = font, lineHeight = font),
+    )
+}
+
+/** Yellow with the black line of an auto's number plate. */
+@Composable
+fun PlateButton(text: String, action: String, enabled: Boolean, modifier: Modifier = Modifier, height: Dp = 48.dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    val ink = Meter.colors.onAccent
+    Box(
+        modifier.heightIn(min = height).clip(shape).background(Meter.colors.accent)
+            .clickable(enabled, onClickLabel = action, role = Role.Button, onClick = onClick)
+            .padding(1.5.dp).border(1.5.dp, ink, RoundedCornerShape(4.5.dp)).padding(horizontal = 6.dp, vertical = 5.dp),
+        Alignment.Center,
+    ) {
+        Text(
+            text, color = ink, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 18.sp, hyphens = Hyphens.Auto),
+        )
+    }
+}
+
+/** A quiet button with an outline, for everything that is not the main action. */
+@Composable
+fun LineButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, Meter.colors.ink, shape)
+            .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Text(text, color = Meter.colors.ink, fontWeight = FontWeight.Bold) }
+}
+
+/** Digits, a point and delete. Part of the box, so the categories never move or get covered. */
+@Composable
+fun NumberPad(height: Dp, press: (Char) -> Unit, delete: () -> Unit, clear: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("123", "456", "789", ".0<").forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { key ->
+                    if (key == DELETE) {
+                        PadKey(height, "Delete", delete, clear) { Icon(BackspaceIcon, null, Modifier.size(28.dp, 24.dp), Meter.colors.ink) }
+                    } else {
+                        PadKey(height, if (key == '.') "Point" else key.toString(), { press(key) }) { Digits(key.toString(), 26.dp, Meter.colors.ink, AnekSnug) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val DELETE = '<'
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RowScope.PadKey(height: Dp, name: String, onClick: () -> Unit, onHold: (() -> Unit)? = null, face: @Composable () -> Unit) {
+    val view = LocalView.current
+    Box(
+        Modifier.weight(1f).height(height).clip(RoundedCornerShape(6.dp)).background(Meter.colors.key)
+            .combinedClickable(role = Role.Button, onLongClickLabel = onHold?.let { "Clear" }, onLongClick = onHold) {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onClick()
+            }
+            .semantics { contentDescription = name },
+        Alignment.Center,
+    ) { Box(Modifier.clearAndSetSemantics {}) { face() } }
+}
+
+/** The auto drives in along the road: something was saved. Still if the phone's animations are off. */
+@Composable
+fun Road(modifier: Modifier = Modifier) {
+    val drive = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { drive.animateTo(1f, tween(700)) }
+    BoxWithConstraints(modifier.fillMaxWidth().height(46.dp).background(Meter.colors.road)) {
+        val far = maxWidth - 72.dp
+        Image(AutoPicture, null, Modifier.align(Alignment.CenterStart).offset { IntOffset((far * drive.value).roundToPx(), 0) }.size(52.dp, 38.dp))
+    }
+}
+
+private fun outline(width: Int, height: Int, stroke: Float, path: String) =
+    ImageVector.Builder(defaultWidth = width.dp, defaultHeight = height.dp, viewportWidth = width.toFloat(), viewportHeight = height.toFloat())
+        .addPath(
+            addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = stroke, strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ).build()
+
+val DownIcon = outline(20, 20, 2.2f, "M5 8l5 5l5 -5")
+private val BackspaceIcon = outline(28, 24, 2f, "M9 4h15v16H9L3 12ZM13 9l6 6m0 -6l-6 6")
+
+/** Drawn the same in light and dark. */
+private val AutoPicture = ImageVector.Builder(defaultWidth = 62.dp, defaultHeight = 46.dp, viewportWidth = 62f, viewportHeight = 46f).apply {
+    fun part(color: Long, path: String) = addPath(addPathNodes(path), fill = SolidColor(Color(color)))
+    fun wheel(x: Int) {
+        part(0xFF14181A, "M${x - 7} 39a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z")
+        part(0xFFC9D3D7, "M${x - 2.8f} 39a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0Z")
+    }
+    part(0xFFFFC61A, "M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z")
+    part(0xFF14181A, "M12 24V12c0 -2 1 -3 3 -3h11v15Z")
+    part(0xFFDCE9F0, "M30 9h5c3 0 5 1 7 5l4 8H30Z")
+    part(0xFF1F6B45, "M3 24h52l4 9c1 3 0 5 -3 5H7c-3 0 -5 -2 -5 -5Z")
+    part(0xFFFFF3C4, "M56 27l3 4h-4Z")
+    wheel(15)
+    wheel(49)
+}.build()
