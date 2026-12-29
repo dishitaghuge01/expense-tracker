@@ -60,6 +60,8 @@ fun problemMessage(failure: Exception): String = when {
     failure.message == "REFUND_TOO_LARGE" -> "That is more than is left of the expense."
     failure.message == "REFUND_BEFORE_EXPENSE" -> "A refund can't be dated before its expense."
     failure.message == "BELOW_REFUNDS" -> "The expense can't be less than what was refunded."
+    failure.message == "CATEGORY_UNAVAILABLE" || failure.message == "NO_HOUSEHOLD" ->
+        "The family's list isn't on this phone yet. Open Family and tap Refresh, or save without sharing."
     failure.message == "FUTURE_DATE" -> "Pick today or an earlier date."
     else -> "That didn't save. Please try again."
 }

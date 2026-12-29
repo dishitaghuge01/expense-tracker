@@ -12,7 +12,7 @@ class ExpenseApplication : Application() {
     /** Null in a build without a family server. */
     val family by lazy {
         if (BuildConfig.FAMILY_URL.isEmpty()) null
-        else FamilyAccount(this, FamilyAddress(BuildConfig.FAMILY_URL, BuildConfig.FAMILY_PUBLIC_KEY))
+        else FamilySyncing(this, FamilyAccount(this, FamilyAddress(BuildConfig.FAMILY_URL, BuildConfig.FAMILY_PUBLIC_KEY)))
     }
     val expenses by lazy { ExpenseStore(this) { budgetAlerts.checkSoon() } }
 
@@ -23,3 +23,4 @@ class ExpenseApplication : Application() {
 }
 
 val Context.expenses: ExpenseStore get() = (applicationContext as ExpenseApplication).expenses
+val Context.family: FamilySyncing? get() = (applicationContext as ExpenseApplication).family

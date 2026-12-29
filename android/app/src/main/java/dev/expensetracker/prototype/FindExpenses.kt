@@ -55,7 +55,7 @@ private val shortDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /** Follows [source] while shown. The value stays empty until the first result and [report] gets any failure. */
 @Composable
-private fun <T> latest(key: Any?, report: (String) -> Unit, waitMillis: Long = 0, source: () -> Flow<T>): T? {
+internal fun <T> latest(key: Any?, report: (String) -> Unit, waitMillis: Long = 0, source: () -> Flow<T>): T? {
     var value by remember { mutableStateOf<T?>(null) }
     LaunchedEffect(key) {
         try {
@@ -71,7 +71,7 @@ private fun <T> latest(key: Any?, report: (String) -> Unit, waitMillis: Long = 0
 }
 
 @Composable
-private fun ListPage(title: String, back: () -> Unit, content: LazyListScope.() -> Unit) {
+internal fun ListPage(title: String, back: () -> Unit, content: LazyListScope.() -> Unit) {
     BackHandler(onBack = back)
     Scaffold(Modifier.fillMaxSize()) { insets ->
         LazyColumn(
@@ -188,7 +188,7 @@ fun WeekPage(due: Int, back: () -> Unit) {
     open?.let { EntryDialog(it) { open = null } }
 }
 
-private fun LazyListScope.section(title: String) = item(key = title) {
+internal fun LazyListScope.section(title: String) = item(key = title) {
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }

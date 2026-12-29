@@ -70,6 +70,11 @@ class QuickAddActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        family?.watch()
+    }
+
     private fun openHome() {
         startActivity(
             Intent(this, MainActivity::class.java)
@@ -112,13 +117,17 @@ private fun QuickAddSheet(saved: Saved?, onSaved: (Saved) -> Unit, openHome: () 
                         val store = LocalContext.current.expenses
                         var day by rememberSaveable { mutableStateOf(store.today().toString()) }
                         val date = LocalDate.parse(day)
+                        var share by rememberSaveable { mutableStateOf(false) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Add expense", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                             DueLink(openHome)
                         }
-                        ExpenseForm(dateField = { DateChooser(date) { day = it.toString() } }) { paise, category, note, forWhom ->
-                            val id = store.add(paise, category.id, note, date, forWhom)
-                            onSaved(Saved(id, "Saved ${Inr.formatPaise(paise)} · ${category.name}"))
+                        ExpenseForm(dateField = {
+                            DateChooser(date) { day = it.toString() }
+                            ShareSwitch(share) { share = it }
+                        }) { paise, category, note, forWhom ->
+                            val id = store.add(paise, category.id, note, date, forWhom, share)
+                            onSaved(Saved(id, "Saved ${Inr.formatPaise(paise)} · ${category.name}${if (share) " · shared" else ""}"))
                         }
                     }
                     else -> SavedMessage(saved, close)

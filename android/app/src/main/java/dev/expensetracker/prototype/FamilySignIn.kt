@@ -32,7 +32,6 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
-import dev.expensetracker.prototype.data.ledger.FamilyAccount
 import dev.expensetracker.prototype.data.ledger.FamilyException
 import java.io.IOException
 import java.security.MessageDigest
@@ -41,9 +40,9 @@ import java.util.Base64
 import kotlinx.coroutines.launch
 
 /** Belongs to the activity rather than the screen, so signing in finishes even if the app locks behind Google's window. */
-class FamilySignIn(private val activity: ComponentActivity, private val account: FamilyAccount) {
+class FamilySignIn(private val activity: ComponentActivity, private val syncing: FamilySyncing) {
     private val google by lazy { CredentialManager.create(activity) }
-    val person = account.observePerson()
+    val person = syncing.account.observePerson()
     var busy by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
@@ -58,14 +57,13 @@ class FamilySignIn(private val activity: ComponentActivity, private val account:
         if (answer !is CustomCredential || answer.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             return@run "Google gave an answer this app can't use. Please try again."
         }
-        account.signIn(GoogleIdTokenCredential.createFrom(answer.data).idToken, nonce)
-        connection()
+        syncing.account.signIn(GoogleIdTokenCredential.createFrom(answer.data).idToken, nonce)
+        syncing.refresh()
+        null
     }
 
-    fun check() = run { connection() }
-
     fun signOut() = run {
-        account.signOut()
+        syncing.signOut()
         try {
             google.clearCredentialState(ClearCredentialStateRequest())
         } catch (_: ClearCredentialException) {
@@ -73,10 +71,6 @@ class FamilySignIn(private val activity: ComponentActivity, private val account:
         }
         "Signed out."
     }
-
-    private suspend fun connection(): String = account.me().household
-        ?.let { "Connected to the family server. Your family: ${it.name}." }
-        ?: "Connected to the family server. You're not in a family yet."
 
     /** [work] returns what to tell the user, or null for nothing. */
     private fun run(work: suspend () -> String?) {
@@ -94,11 +88,10 @@ class FamilySignIn(private val activity: ComponentActivity, private val account:
                 message = "Google sign-in didn't work (${failure.javaClass.simpleName})."
             } catch (_: GoogleIdTokenParsingException) {
                 message = "Google gave an answer this app can't use. Please try again."
-            } catch (_: IOException) {
-                message = "The family server can't be reached. Check your internet connection."
+            } catch (failure: IOException) {
+                message = familyProblem(failure)
             } catch (failure: FamilyException) {
-                message = if (failure.message == FamilyAccount.SIGN_IN_AGAIN) "Your sign-in has ended. Please sign in again."
-                else "The family server didn't accept that (${failure.message})."
+                message = familyProblem(failure)
             } finally {
                 busy = false
             }
@@ -107,7 +100,7 @@ class FamilySignIn(private val activity: ComponentActivity, private val account:
 }
 
 @Composable
-fun FamilySection(signIn: FamilySignIn) = Column(
+fun FamilySection(signIn: FamilySignIn, openFamily: () -> Unit) = Column(
     Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     val person by remember(signIn) { signIn.person }.collectAsState(null)
@@ -115,14 +108,14 @@ fun FamilySection(signIn: FamilySignIn) = Column(
     val who = person
     if (who == null) {
         Text(
-            "Signing in gives the family server your Google name, e-mail address and picture. Your expenses stay on this phone.",
+            "Signing in gives the family server your Google name, e-mail address and picture. Expenses stay on this phone unless you share them.",
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedButton(onClick = signIn::signIn, enabled = !signIn.busy) { Text("Sign in with Google") }
     } else {
         Text("Signed in as ${who.email ?: "a Google account"}", style = MaterialTheme.typography.bodySmall)
         Row {
-            TextButton(onClick = signIn::check, enabled = !signIn.busy) { Text("Check connection") }
+            OutlinedButton(onClick = openFamily) { Text("Open family") }
             TextButton(onClick = signIn::signOut, enabled = !signIn.busy) { Text("Sign out") }
         }
     }

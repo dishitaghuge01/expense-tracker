@@ -44,6 +44,7 @@ fun EntryRow(entry: ExpenseEntry, today: LocalDate, open: () -> Unit) {
         if (entry.refundOf == null) name else "Refund: $name",
         listOfNotNull(
             entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today),
+            "shared".takeIf { entry.shared },
         ).joinToString(" · "),
         entry.effectPaise, Modifier.clickable(onClickLabel = "Open", onClick = open),
     )
@@ -94,6 +95,7 @@ private fun EditDialog(entry: ExpenseEntry, close: () -> Unit) {
                 HorizontalDivider(Modifier.padding(top = 12.dp))
                 refunds.forEach { AmountRow("Refunded ${dayLabel(it.date, store.today()).replaceFirstChar(Char::lowercase)}", null, it.amountPaise) }
                 if (left > 0) TextButton(onClick = { refunding = true }) { Text("Got money back") }
+                ShareRow(entry) { problem = it }
             }
         },
         confirmButton = { TextButton(onClick = close) { Text("Close") } },

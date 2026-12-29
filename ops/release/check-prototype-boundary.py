@@ -16,6 +16,7 @@ permissions = {node.attrib[NS + "name"] for node in asked if node.attrib.get(TOO
 assert permissions == {
     "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.USE_BIOMETRIC", "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
 }, "Only the evening reminder, limit alerts, app lock and family sharing need permissions; SMS access is out of v1"
 application = manifest.find("application")
 assert application is not None
@@ -25,6 +26,7 @@ services = {node.attrib[NS + "name"]: node.attrib.get(NS + "permission") for nod
 assert services == {
     ".QuickAddTileService": "android.permission.BIND_QUICK_SETTINGS_TILE",
     ".ReminderJob": "android.permission.BIND_JOB_SERVICE",
+    ".FamilySyncJob": "android.permission.BIND_JOB_SERVICE",
 }, "Unreviewed service"
 receivers = {node.attrib[NS + "name"]: node.attrib[NS + "exported"] for node in application.findall("receiver")}
 assert receivers == {".QuickAddWidget": "false"}, "Unreviewed receiver"

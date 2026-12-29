@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 
 internal val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
-private enum class Page { HOME, WEEK, SEARCH }
+private enum class Page { HOME, WEEK, SEARCH, FAMILY }
 
 private data class ReminderState(val enabled: Boolean, val time: LocalTime, val blocked: Boolean)
 
@@ -89,10 +89,10 @@ class MainActivity : ComponentActivity() {
                     LockScreen(unlockProblem, ::askToUnlock, ::openQuickAdd)
                 } else {
                     home.SaveableStateProvider("home") {
-                        HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications, backup, export) {
+                        HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications, backup, export) { openFamily ->
                             LockRow(lock, ::setLock)
                             ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
-                            familySignIn?.let { FamilySection(it) }
+                            familySignIn?.let { FamilySection(it, openFamily) }
                         }
                     }
                 }
@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         lock.entering()
+        family?.appOpened()
         if (lock.locked) {
             timePicker?.dismiss()
             askOnResume = !prompt.showing
@@ -189,12 +190,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(
     openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, backup: BackupActions,
-    export: (YearMonth) -> Unit, settings: @Composable () -> Unit,
+    export: (YearMonth) -> Unit, settings: @Composable (openFamily: () -> Unit) -> Unit,
 ) {
     val store = LocalContext.current.expenses
     val today = store.today()
     var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     val month = YearMonth.parse(shownMonth)
+    val sharing = rememberFamilyActive()
     var view by remember(month) { mutableStateOf<MonthView?>(null) }
     var repeating by remember { mutableStateOf<List<RepeatingExpense>>(emptyList()) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -231,6 +233,7 @@ private fun HomeScreen(
     lists.SaveableStateProvider(page) {
         when (page) {
             Page.SEARCH -> SearchPage(::leave)
+            Page.FAMILY -> LocalContext.current.family?.let { FamilyPage(it, ::leave) }
             Page.WEEK -> WeekPage(repeating.count { it.isDue(today) }, ::leave)
             Page.HOME -> Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -261,7 +264,11 @@ private fun HomeScreen(
                         view?.takeIf { it.refundsPaise > 0 }?.let {
                             Text("${Inr.formatPaise(it.netPaise + it.refundsPaise)} spent, ${Inr.formatPaise(it.refundsPaise)} refunded")
                         }
-                        Text("Only what you have added. Private to this phone.", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Only what you have added. " +
+                                if (sharing) "Your family sees only what you share." else "Private to this phone.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Row {
                             TextButton(onClick = { page = Page.WEEK }) { Text("Weekly review") }
                             TextButton(onClick = { page = Page.SEARCH }) { Text("Find expenses") }
@@ -279,7 +286,7 @@ private fun HomeScreen(
                         CategoryList()
                         BackupSection(backup, today)
                         TextButton(onClick = { export(month) }) { Text("Export to a spreadsheet") }
-                        settings()
+                        settings { page = Page.FAMILY }
                         HorizontalDivider()
                     }
                     val entries = view?.entries.orEmpty()
