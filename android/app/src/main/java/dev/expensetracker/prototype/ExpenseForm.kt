@@ -1,6 +1,7 @@
 package dev.expensetracker.prototype
 
 import android.app.DatePickerDialog
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -206,14 +207,18 @@ fun DateChooser(date: LocalDate, pick: (LocalDate) -> Unit) {
         FilterChip(
             selected = isOther,
             onClick = {
-                DatePickerDialog(
-                    context, { _, year, month, dayOfMonth -> pick(LocalDate.of(year, month + 1, dayOfMonth)) },
-                    date.year, date.monthValue - 1, date.dayOfMonth,
-                ).apply {
-                    datePicker.maxDate = today.atStartOfDay(ReportingDates.zone).toInstant().toEpochMilli()
-                }.show()
+                context.pickDate(date, today, pick)
             },
             label = { Text(if (isOther) dayLabel(date, today) else "Other date") },
         )
     }
 }
+
+/** Android's own calendar, up to [today]. */
+fun Context.pickDate(date: LocalDate, today: LocalDate, pick: (LocalDate) -> Unit) =
+    DatePickerDialog(
+        this, { _, year, month, dayOfMonth -> pick(LocalDate.of(year, month + 1, dayOfMonth)) },
+        date.year, date.monthValue - 1, date.dayOfMonth,
+    ).apply {
+        datePicker.maxDate = today.atStartOfDay(ReportingDates.zone).toInstant().toEpochMilli()
+    }.show()

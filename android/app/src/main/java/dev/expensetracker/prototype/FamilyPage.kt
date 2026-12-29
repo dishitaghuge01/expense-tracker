@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -320,19 +317,6 @@ private fun Confirm(title: String, text: String, action: String, close: () -> Un
 fun rememberFamilyActive(): Boolean {
     val syncing = LocalContext.current.family ?: return false
     return latest(Unit, {}) { syncing.observeActive() } == true
-}
-
-/** For a new expense. Off every time, and shown only to someone in a family. */
-@Composable
-fun ShareSwitch(on: Boolean, set: (Boolean) -> Unit) {
-    if (!rememberFamilyActive()) return
-    Row(
-        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Share with family", Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = null)
-    }
 }
 
 /** For an expense that is already in the list. */

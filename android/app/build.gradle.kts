@@ -22,8 +22,8 @@ android {
         applicationId = "dev.expensetracker.prototype"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.11.1-prototype"
+        versionCode = 17
+        versionName = "0.12.0-prototype"
         buildConfigField("String", "FAMILY_URL", familySetting("url", "https://[a-z0-9.-]+"))
         buildConfigField("String", "FAMILY_PUBLIC_KEY", familySetting("publicKey", "sb_publishable_[A-Za-z0-9_-]+"))
         buildConfigField("String", "GOOGLE_WEB_CLIENT", familySetting("googleWebClient", "[a-z0-9-]+\\.apps\\.googleusercontent\\.com"))

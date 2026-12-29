@@ -4,5 +4,7 @@
     <style name="Theme.QuickAdd" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- For the calendar. -->
+        <item name="android:colorAccent">#14181A</item>
     </style>
 </resources>
