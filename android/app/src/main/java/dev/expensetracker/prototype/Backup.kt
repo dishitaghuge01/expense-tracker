@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,8 +70,10 @@ private fun describe(contents: LedgerContents): String {
     return if (parts.size < 2) parts.firstOrNull() ?: "no expenses" else parts.dropLast(1).joinToString() + " and " + parts.last()
 }
 
-/** What the home screen's backup section can do. The pickers and dialogs live outside the scrolling list. */
-class BackupActions(val lastMade: Instant?, val make: () -> Unit, val restore: () -> Unit)
+/** What the settings page's backup section can do. The pickers and dialogs live outside the scrolling list. */
+class BackupActions(val lastMade: Instant?, val make: () -> Unit, val restore: () -> Unit) {
+    fun due(today: LocalDate) = lastMade == null || dateOf(lastMade).isBefore(today.minusDays(REMIND_AFTER_DAYS))
+}
 
 @Composable
 fun rememberBackupActions(showDialogs: Boolean): BackupActions {
@@ -142,16 +143,12 @@ fun rememberBackupActions(showDialogs: Boolean): BackupActions {
 fun BackupSection(actions: BackupActions, today: LocalDate) {
     var open by rememberSaveable { mutableStateOf(false) }
     val made = actions.lastMade?.let(::dateOf)
-    TextButton(onClick = { open = !open }) {
-        Text(
-            when {
-                open -> "Hide backup"
-                made == null -> "Backup (none yet)"
-                made.isBefore(today.minusDays(REMIND_AFTER_DAYS)) -> "Backup (time for a new one)"
-                else -> "Backup (${dayLabel(made, today).replaceFirstChar { it.lowercase() }})"
-            },
-        )
+    val status = when {
+        made == null -> "None yet"
+        actions.due(today) -> "Time for a new one"
+        else -> dayLabel(made, today)
     }
+    Fold("Backup", status, open) { open = !open }
     if (open) {
         Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -160,8 +157,8 @@ fun BackupSection(actions: BackupActions, today: LocalDate) {
                 style = MaterialTheme.typography.bodySmall,
             )
             made?.let { Text("Last backup: ${dayLabel(it, today)}. Anything added since is not in it.", style = MaterialTheme.typography.bodySmall) }
-            OutlinedButton(onClick = actions.make) { Text("Make a backup") }
-            OutlinedButton(onClick = actions.restore) { Text("Restore a backup") }
+            LineButton("Make a backup", onClick = actions.make)
+            LineButton("Restore a backup", onClick = actions.restore)
         }
     }
 }

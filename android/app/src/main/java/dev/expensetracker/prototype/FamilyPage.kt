@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -114,7 +112,7 @@ fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
             }
         }
         if (signedIn == false) {
-            item(key = "signed-out") { Text("You're signed out. Sign in with Google on the home screen to see your family.") }
+            item(key = "signed-out") { Text("You're signed out. Sign in with Google in Settings to see your family.") }
         }
         if (signedIn == true && belongs == false) {
             item(key = "start") { StartFamily(syncing, requests) }

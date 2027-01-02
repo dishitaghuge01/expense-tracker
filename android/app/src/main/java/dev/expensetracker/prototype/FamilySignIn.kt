@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -104,23 +103,22 @@ fun FamilySection(signIn: FamilySignIn, openFamily: () -> Unit) = Column(
     Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     val person by remember(signIn) { signIn.person }.collectAsState(null)
-    Text("Family sharing (being built)")
     val who = person
     if (who == null) {
         Text(
             "Signing in gives the family server your Google name, e-mail address and picture. Expenses stay on this phone unless you share them.",
-            style = MaterialTheme.typography.bodySmall,
+            color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
         )
-        OutlinedButton(onClick = signIn::signIn, enabled = !signIn.busy) { Text("Sign in with Google") }
+        LineButton("Sign in with Google", enabled = !signIn.busy, onClick = signIn::signIn)
     } else {
-        Text("Signed in as ${who.email ?: "a Google account"}", style = MaterialTheme.typography.bodySmall)
-        Row {
-            OutlinedButton(onClick = openFamily) { Text("Open family") }
+        Text("Signed in as ${who.email ?: "a Google account"}", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LineButton("Open family", onClick = openFamily)
             TextButton(onClick = signIn::signOut, enabled = !signIn.busy) { Text("Sign out") }
         }
     }
-    if (signIn.busy) Text("One moment…", style = MaterialTheme.typography.bodySmall)
+    if (signIn.busy) Text("One moment…", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
     signIn.message?.let {
-        Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
+        Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
     }
 }

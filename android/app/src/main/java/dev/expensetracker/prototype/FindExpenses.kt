@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -32,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.expensetracker.model.Inr
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.ledger.Category
@@ -80,7 +81,7 @@ internal fun ListPage(title: String, back: () -> Unit, content: LazyListScope.()
         ) {
             item(key = "title") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     TextButton(onClick = back) { Text("Done") }
                 }
             }
@@ -189,6 +190,5 @@ fun WeekPage(due: Int, back: () -> Unit) {
 }
 
 internal fun LazyListScope.section(title: String) = item(key = title) {
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    Text(title, Modifier.padding(top = 14.dp).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
 }

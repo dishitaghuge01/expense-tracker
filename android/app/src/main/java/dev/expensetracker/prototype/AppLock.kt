@@ -12,30 +12,25 @@ import android.os.SystemClock
 import androidx.annotation.RequiresPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import dev.expensetracker.model.LockRule
@@ -140,33 +135,23 @@ fun LockScreen(problem: String?, unlock: () -> Unit, openQuickAdd: () -> Unit) =
         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Locked", style = MaterialTheme.typography.headlineLarge)
+        Text("Locked", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("Use your fingerprint or your phone's PIN, pattern or password to see your expenses.")
         problem?.let {
-            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Meter.colors.bad)
         }
-        Button(onClick = unlock, modifier = Modifier.fillMaxWidth()) { Text("Unlock") }
-        OutlinedButton(onClick = openQuickAdd, modifier = Modifier.fillMaxWidth()) { Text("Add expense without unlocking") }
+        MainButton("Unlock", onClick = unlock)
+        LineButton("Add expense without unlocking", Modifier.fillMaxWidth(), onClick = openQuickAdd)
     }
 }
 
 @Composable
-fun LockRow(lock: AppLock, turn: (on: Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth()
-        .toggleable(lock.enabled && lock.available, enabled = lock.available, role = Role.Switch, onValueChange = turn)
-        .padding(vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        Text("App lock")
-        Text(
-            if (lock.available) {
-                "Asks for your fingerprint or phone PIN after a minute away. Adding an expense stays open."
-            } else {
-                "Set a screen lock in your phone's settings to use this."
-            },
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-    Switch(checked = lock.enabled && lock.available, onCheckedChange = null, enabled = lock.available)
-}
+fun LockRow(lock: AppLock, turn: (on: Boolean) -> Unit) = SwitchRow(
+    "App lock",
+    if (lock.available) {
+        "Asks for your fingerprint or phone PIN after a minute away. Adding an expense stays open."
+    } else {
+        "Set a screen lock in your phone's settings to use this."
+    },
+    lock.enabled && lock.available, lock.available, turn,
+)

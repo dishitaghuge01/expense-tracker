@@ -15,53 +15,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import dev.expensetracker.model.Inr
-import dev.expensetracker.prototype.data.ledger.ExpenseEntry
-import dev.expensetracker.prototype.data.ledger.MonthView
-import dev.expensetracker.prototype.data.ledger.RepeatingExpense
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 internal val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
-private enum class Page { HOME, WEEK, SEARCH, FAMILY }
-
-private data class ReminderState(val enabled: Boolean, val time: LocalTime, val blocked: Boolean)
+enum class Page { HOME, WEEK, SEARCH, FAMILY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     private val lock by lazy { (application as ExpenseApplication).lock }
@@ -80,7 +51,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
+            MeterTheme {
                 // Outside the lock, so a backup or export finishes even if the app locks behind the file picker.
                 val backup = rememberBackupActions(showDialogs = !lock.locked)
                 val export = rememberExport(showDialogs = !lock.locked)
@@ -89,11 +60,15 @@ class MainActivity : ComponentActivity() {
                     LockScreen(unlockProblem, ::askToUnlock, ::openQuickAdd)
                 } else {
                     home.SaveableStateProvider("home") {
-                        HomeScreen(::openQuickAdd, ::offerTile, ::allowNotifications, backup, export) { openFamily ->
-                            LockRow(lock, ::setLock)
-                            ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
-                            familySignIn?.let { FamilySection(it, openFamily) }
-                        }
+                        HomeScreen(
+                            ::openQuickAdd, ::offerTile, ::allowNotifications, backup, export,
+                            switches = {
+                                Column {
+                                    LockRow(lock, ::setLock)
+                                    ReminderRow(reminderState, ::setReminder, ::pickTime, ::openNotificationSettings)
+                                }
+                            },
+                        ) { openFamily -> familySignIn?.let { FamilySection(it, openFamily) } ?: Text("Family sharing is not part of this build.") }
                     }
                 }
             }
@@ -189,176 +164,31 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HomeScreen(
-    openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, backup: BackupActions,
-    export: (YearMonth) -> Unit, settings: @Composable (openFamily: () -> Unit) -> Unit,
+    openQuickAdd: () -> Unit, offerTile: () -> Unit, onLimitSet: () -> Unit, backup: BackupActions, export: (YearMonth) -> Unit,
+    switches: @Composable () -> Unit, family: @Composable (openFamily: () -> Unit) -> Unit,
 ) {
     val store = LocalContext.current.expenses
     val today = store.today()
     var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     val month = YearMonth.parse(shownMonth)
-    val sharing = rememberFamilyActive()
-    var view by remember(month) { mutableStateOf<MonthView?>(null) }
-    var repeating by remember { mutableStateOf<List<RepeatingExpense>>(emptyList()) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
-    var page by rememberSaveable { mutableStateOf(Page.HOME) }
-    val lists = rememberSaveableStateHolder()
-    var showShortcuts by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(month) {
-        try {
-            store.observeMonth(month).collect { view = it }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            problem = problemMessage(failure)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        try {
-            store.observeRepeating().collect { repeating = it }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            problem = problemMessage(failure)
-        }
-    }
-
+    // The home page reports it if saved expenses cannot be opened.
+    val repeating = latest(Unit, {}) { store.observeRepeating() }.orEmpty()
+    // The page on top is last. Each keeps its own place, so coming back lands where you left it.
+    var open by rememberSaveable { mutableStateOf(listOf(Page.HOME)) }
+    val places = rememberSaveableStateHolder()
+    val page = open.last()
+    fun show(next: Page) { open = open + next }
     fun leave() {
-        lists.removeState(page)
-        page = Page.HOME
+        places.removeState(page)
+        open = open.dropLast(1)
     }
-    // Each page keeps its own place, so coming back lands where you left the home screen.
-    lists.SaveableStateProvider(page) {
+    places.SaveableStateProvider(page) {
         when (page) {
             Page.SEARCH -> SearchPage(::leave)
             Page.FAMILY -> LocalContext.current.family?.let { FamilyPage(it, ::leave) }
             Page.WEEK -> WeekPage(repeating.count { it.isDue(today) }, ::leave)
-            Page.HOME -> Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = {
-                    Button(onClick = openQuickAdd, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                        Text("Add expense")
-                    }
-                },
-            ) { insets ->
-                LazyColumn(
-                    Modifier.padding(insets).padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // Keys keep an open section open when rows appear or disappear above it.
-                    item(key = "month") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { shownMonth = month.minusMonths(1).toString() }) { Text("Earlier") }
-                            TextButton(
-                                enabled = month < YearMonth.from(today),
-                                onClick = { shownMonth = month.plusMonths(1).toString() },
-                            ) { Text("Later") }
-                        }
-                        Text(monthFormat.format(month), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            view?.let { Inr.formatPaise(it.netPaise) } ?: problem ?: "Opening your expenses…",
-                            style = MaterialTheme.typography.headlineLarge,
-                        )
-                        view?.takeIf { it.refundsPaise > 0 }?.let {
-                            Text("${Inr.formatPaise(it.netPaise + it.refundsPaise)} spent, ${Inr.formatPaise(it.refundsPaise)} refunded")
-                        }
-                        Text(
-                            "Only what you have added. " +
-                                if (sharing) "Your family sees only what you share." else "Private to this phone.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row {
-                            TextButton(onClick = { page = Page.WEEK }) { Text("Weekly review") }
-                            TextButton(onClick = { page = Page.SEARCH }) { Text("Find expenses") }
-                        }
-                    }
-                    items(repeating.filter { it.isDue(today) }, key = { "due-${it.id}" }) { DueCard(it) }
-                    items(view?.categories.orEmpty(), key = { "total-${it.categoryId}" }) { CategoryRow(it) }
-                    item(key = "sections") {
-                        TextButton(onClick = { showShortcuts = !showShortcuts }) {
-                            Text(if (showShortcuts) "Hide shortcut setup" else "Set up a faster way to open this")
-                        }
-                        if (showShortcuts) ShortcutHelp(offerTile)
-                        RepeatingList(repeating)
-                        LimitList(onLimitSet)
-                        CategoryList()
-                        BackupSection(backup, today)
-                        TextButton(onClick = { export(month) }) { Text("Export to a spreadsheet") }
-                        settings { page = Page.FAMILY }
-                        HorizontalDivider()
-                    }
-                    val entries = view?.entries.orEmpty()
-                    if (view != null && entries.isEmpty()) item { Text("Nothing added for this month yet.") }
-                    items(entries, key = { it.id.toString() }) { entry ->
-                        EntryRow(entry, today) { editing = entry }
-                    }
-                }
-            }
+            Page.SETTINGS -> SettingsPage(month, repeating, backup, export, onLimitSet, offerTile, ::leave, switches) { family { show(Page.FAMILY) } }
+            Page.HOME -> HomePage(month, repeating, backup.due(today), { shownMonth = it.toString() }, ::show, openQuickAdd)
         }
-    }
-    editing?.let { EntryDialog(it) { editing = null } }
-}
-
-@Composable
-internal fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        }
-        Text(Inr.formatPaise(paise))
-    }
-}
-
-@Composable
-private fun ReminderRow(
-    state: ReminderState, setEnabled: (Boolean) -> Unit, pickTime: () -> Unit, openSettings: () -> Unit,
-) {
-    val context = LocalContext.current
-    Column(Modifier.padding(bottom = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().toggleable(state.enabled, role = Role.Switch, onValueChange = setEnabled)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Evening reminder")
-                Text("Asks once a day if you paid for anything.", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = state.enabled, onCheckedChange = null)
-        }
-        if (state.enabled) {
-            if (state.blocked) {
-                Text(
-                    "Notifications are off for this app, so the reminder can't show.",
-                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(onClick = openSettings) { Text("Turn on notifications") }
-            } else {
-                val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-                TextButton(onClick = pickTime) {
-                    Text("Around ${DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(state.time)} · Change")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShortcutHelp(offerTile: () -> Unit) {
-    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Quick Settings: swipe down from the top and tap “Add expense”.")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OutlinedButton(onClick = offerTile) { Text("Add the Quick Settings button") }
-        } else {
-            Text("To add it, swipe down twice, edit the buttons and drag “Add expense” in.")
-        }
-        Text("Home screen: long-press an empty space, choose Widgets and add “Add expense”.")
-        Text(
-            "Phone gesture: some phones can open an app with a back tap, a button press or a letter drawn on the " +
-                "screen. Search your phone’s settings for “gesture” or “shortcut” and pick “Add expense”.",
-        )
     }
 }

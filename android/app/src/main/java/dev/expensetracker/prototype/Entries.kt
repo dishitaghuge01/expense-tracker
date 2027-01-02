@@ -38,14 +38,14 @@ private const val STALE = "This changed in the meantime. Close and open it again
 
 /** One line in any list of expenses. A refund says so in words, not only with a minus sign. */
 @Composable
-fun EntryRow(entry: ExpenseEntry, today: LocalDate, open: () -> Unit) {
+fun EntryRow(entry: ExpenseEntry, today: LocalDate, showDate: Boolean = true, open: () -> Unit) {
     val name = entry.note ?: entry.categoryName ?: "Uncategorised"
     AmountRow(
         if (entry.refundOf == null) name else "Refund: $name",
         listOfNotNull(
-            entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today),
+            entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today).takeIf { showDate },
             "shared".takeIf { entry.shared },
-        ).joinToString(" · "),
+        ).joinToString(" · ").ifEmpty { null },
         entry.effectPaise, Modifier.clickable(onClickLabel = "Open", onClick = open),
     )
 }

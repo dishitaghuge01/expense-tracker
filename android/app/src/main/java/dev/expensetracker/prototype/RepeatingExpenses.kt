@@ -3,17 +3,19 @@ package dev.expensetracker.prototype
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,8 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.Inr
@@ -59,6 +67,7 @@ fun DueLink(openHome: () -> Unit) {
 }
 
 /** One month waiting for a decision. Nothing is added until the user says so. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DueCard(entry: RepeatingExpense) {
     val store = LocalContext.current.expenses
@@ -83,18 +92,27 @@ fun DueCard(entry: RepeatingExpense) {
         }
     }
 
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            AmountRow(entry.title, "Due ${dayLabel(entry.nextDue, store.today()).replaceFirstChar { it.lowercase() }}", entry.amountPaise)
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy, onClick = {
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val due = dayLabel(entry.nextDue, store.today()).replaceFirstChar { it.lowercase() }
+            // Wide enough to read; with large text the buttons move below it.
+            Column(Modifier.weight(1f).widthIn(min = 130.dp).clickable(!busy, onClickLabel = "Change", role = Role.Button) { changing = true }) {
+                Text(entry.title)
+                Text("Due $due, ${Inr.short(entry.amountPaise)}", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+                Text("Change", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LineButton("Skip", enabled = !busy) { act { store.skipRepeating(entry) } }
+                LineButton("Add", enabled = !busy) {
                     act { store.confirmRepeating(entry, entry.amountPaise, entry.categoryId, entry.note.orEmpty(), entry.nextDue) }
-                }) { Text("Add") }
-                TextButton(enabled = !busy, onClick = { changing = true }) { Text("Change") }
-                TextButton(enabled = !busy, onClick = { act { store.skipRepeating(entry) } }) { Text("Skip") }
+                }
             }
         }
+        problem?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Meter.colors.bad) }
+        HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
     }
     if (changing) {
         var day by rememberSaveable { mutableStateOf(entry.nextDue.toString()) }
@@ -117,14 +135,12 @@ fun RepeatingList(entries: List<RepeatingExpense>) {
     var open by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<RepeatingExpense?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) {
-        Text(if (open) "Hide repeating expenses" else "Repeating expenses (${entries.size})")
-    }
+    Fold("Repeating expenses", if (entries.isEmpty()) "None" else "${entries.size}", open) { open = !open }
     if (open) {
         Column(Modifier.padding(bottom = 12.dp)) {
             Text(
                 "Rent, bills and subscriptions. When one is due you choose to add it, change it or skip that month.",
-                style = MaterialTheme.typography.bodySmall,
+                color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
             )
             entries.forEach { entry ->
                 AmountRow(
@@ -132,7 +148,7 @@ fun RepeatingList(entries: List<RepeatingExpense>) {
                     entry.amountPaise, Modifier.clickable(onClickLabel = "Edit") { editing = entry },
                 )
             }
-            OutlinedButton(onClick = { adding = true }) { Text("Add a repeating expense") }
+            LineButton("Add a repeating expense") { adding = true }
         }
     }
     if (adding) RepeatingDialog(null, today.dayOfMonth) { adding = false }

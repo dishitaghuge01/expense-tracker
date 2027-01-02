@@ -80,22 +80,31 @@ import dev.expensetracker.model.Inr
 /** The look the owner chose: a meter, a city and an auto. The pictures are in design/mockups. */
 @Immutable
 data class MeterColors(
-    val ink: Color, val ink2: Color, val panel: Color, val key: Color, val box: Color, val wheel: Color, val road: Color, val bad: Color,
+    val ground: Color, val ink: Color, val ink2: Color, val panel: Color, val key: Color, val box: Color, val wheel: Color, val road: Color, val bad: Color,
+    // The city.
+    val building: Color, val building2: Color, val window: Color, val post: Color, val lamp: Color, val leaf: Color, val trunk: Color, val mark: Color,
 ) {
     /** The same in light and dark: yellow is the auto, you, and every main action. */
     val accent = Color(0xFFFFC61A)
     val onAccent = Color(0xFF14181A)
     val digit = Color.White
     val idle = Color(0xFF7B878C)
+    val lit = Color(0xFFFFD23F)
 }
 
 private val Light = MeterColors(
+    ground = Color(0xFFCFE0EA),
     ink = Color(0xFF14181A), ink2 = Color(0xFF43525A), panel = Color(0xFFF5F8FA), key = Color(0xFFE1EAEF),
     box = Color(0xFF14181A), wheel = Color(0xFF262C2F), road = Color(0xFF3B474D), bad = Color(0xFFA3281C),
+    building = Color(0xFF48626F), building2 = Color(0xFF587482), window = Color(0xFF6B8694), post = Color(0xFF7F98A5),
+    lamp = Color.White, leaf = Color(0xFF6E9C7E), trunk = Color(0xFF5D7468), mark = Color(0xFFF5F8FA),
 )
 private val Dark = MeterColors(
+    ground = Color(0xFF101517),
     ink = Color(0xFFF2F5F6), ink2 = Color(0xFFA7B3B8), panel = Color(0xFF1A2124), key = Color(0xFF283135),
     box = Color.Black, wheel = Color(0xFF22292C), road = Color(0xFF2A3337), bad = Color(0xFFFF9C86),
+    building = Color(0xFF2B383E), building2 = Color(0xFF222D32), window = Color(0xFF3E4D54), post = Color(0xFF3E4D54),
+    lamp = Color(0xFFFFD869), leaf = Color(0xFF2B4A3A), trunk = Color(0xFF1F3329), mark = Color(0xFFB4BFC3),
 )
 private val LocalMeter = staticCompositionLocalOf { Light }
 
@@ -109,7 +118,7 @@ private fun anek(width: Float) = FontFamily(
         Font(R.font.anek_latin, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it), FontVariation.width(width)))
     },
 )
-private val Anek = anek(100f)
+internal val Anek = anek(100f)
 /** For buttons, where long names have to fit. */
 private val AnekSnug = anek(88f)
 private val AnekNarrow = anek(75f)
@@ -126,11 +135,15 @@ fun MeterTheme(content: @Composable () -> Unit) {
             colorScheme = scheme.copy(
                 primary = meter.ink, onPrimary = meter.panel, secondaryContainer = meter.accent, onSecondaryContainer = meter.onAccent,
                 surface = meter.panel, onSurface = meter.ink, onSurfaceVariant = meter.ink2, surfaceContainer = meter.key,
-                outline = meter.ink2, error = meter.bad,
+                // Dialogs, text boxes and menus.
+                surfaceContainerLow = meter.panel, surfaceContainerHigh = meter.panel, surfaceContainerHighest = meter.key,
+                background = meter.panel, onBackground = meter.ink, surfaceTint = Color.Transparent,
+                outline = meter.ink2, outlineVariant = meter.ink2.copy(alpha = 0.35f), error = meter.bad,
             ),
             typography = Typography(
-                titleLarge = plain.titleLarge.anek(), titleMedium = plain.titleMedium.anek(), bodyLarge = plain.bodyLarge.anek(),
-                bodyMedium = plain.bodyMedium.anek(), bodySmall = plain.bodySmall.anek(), labelLarge = plain.labelLarge.anek(),
+                headlineLarge = plain.headlineLarge.anek(), headlineMedium = plain.headlineMedium.anek(), headlineSmall = plain.headlineSmall.anek(),
+                titleLarge = plain.titleLarge.anek(), titleMedium = plain.titleMedium.anek(), titleSmall = plain.titleSmall.anek(), bodyLarge = plain.bodyLarge.anek(),
+                bodyMedium = plain.bodyMedium.anek(), bodySmall = plain.bodySmall.anek(), labelLarge = plain.labelLarge.anek().copy(fontWeight = FontWeight.SemiBold),
                 labelMedium = plain.labelMedium.anek(), labelSmall = plain.labelSmall.anek(),
             ),
             content = content,
@@ -138,21 +151,25 @@ fun MeterTheme(content: @Composable () -> Unit) {
     }
 }
 
-/** An amount on the meter's wheels. Digits that were not typed are dim. */
+/**
+ * An amount on the meter's wheels. Digits that were not typed are dim.
+ * [said] replaces the amount for a screen reader. Without it every change is read out, as typing needs.
+ */
 @Composable
-fun MeterBox(amount: String, modifier: Modifier = Modifier, low: Boolean = false) {
+fun MeterBox(amount: String, modifier: Modifier = Modifier, low: Boolean = false, negative: Boolean = false, said: String? = null) {
     val reading = AmountInput.reading(amount)
-    val said = AmountInput.paise(amount)?.let(Inr::formatPaise) ?: "nothing yet"
+    val typed = said == null
+    val words = said ?: "Amount, ${AmountInput.paise(amount)?.let(Inr::formatPaise) ?: "nothing yet"}"
     val tall = if (low) 52.dp else 64.dp
     val small = if (low) 38.dp else 44.dp
     // Ten digits still fit: the wheels get narrower and the digits smaller.
     val size = minOf(tall * 0.9f, 300.dp / reading.rupees.length)
     Row(
         modifier.fillMaxWidth().background(Meter.colors.box, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
-            .clearAndSetSemantics { contentDescription = "Amount, $said"; liveRegion = LiveRegionMode.Polite },
+            .clearAndSetSemantics { contentDescription = words; if (typed) liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
     ) {
-        Box(Modifier.width(26.dp).height(tall), Alignment.CenterStart) { Digits("₹", 34.dp, Meter.colors.digit, Anek) }
+        Box(Modifier.width(if (negative) 44.dp else 26.dp).height(tall), Alignment.CenterStart) { Digits(if (negative) "−₹" else "₹", 34.dp, Meter.colors.digit, Anek) }
         val untyped = reading.rupees.length - reading.typedRupees
         reading.rupees.forEachIndexed { at, digit ->
             Wheel(digit, tall, size, if (at < untyped) Meter.colors.idle else Meter.colors.digit, 1f)
@@ -204,6 +221,38 @@ fun PlateButton(text: String, action: String, enabled: Boolean, modifier: Modifi
             style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 18.sp, hyphens = Hyphens.Auto),
         )
     }
+}
+
+/** The one main action of a page, with the black edge of the meter's flag under it. */
+@Composable
+fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val ink = Meter.colors.onAccent
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(8.dp)).background(ink).padding(bottom = 5.dp)
+            .clip(RoundedCornerShape(8.dp)).background(Meter.colors.accent).clickable(enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 53.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Text(text, color = ink, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center) }
+}
+
+/** The picture of a switch. The row around it is what is tapped. */
+@Composable
+fun SwitchBox(on: Boolean) = Box(
+    Modifier.size(50.dp, 30.dp).background(Meter.colors.box, RoundedCornerShape(6.dp)).padding(4.dp),
+    if (on) Alignment.CenterEnd else Alignment.CenterStart,
+) { Box(Modifier.size(20.dp, 22.dp).background(if (on) Meter.colors.accent else Meter.colors.idle, RoundedCornerShape(4.dp))) }
+
+/** One line of any list: a name, what is worth knowing about it, and an amount. */
+@Composable
+fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title)
+        detail?.let { Text(it, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
+    }
+    Text(Inr.formatPaise(paise), style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp))
 }
 
 /** A quiet button with an outline, for everything that is not the main action. */
@@ -271,10 +320,13 @@ private fun outline(width: Int, height: Int, stroke: Float, path: String) =
         ).build()
 
 val DownIcon = outline(20, 20, 2.2f, "M5 8l5 5l5 -5")
+val MoreIcon = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    .addPath(addPathNodes("M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"), fill = SolidColor(Color.Black))
+    .build()
 private val BackspaceIcon = outline(28, 24, 2f, "M9 4h15v16H9L3 12ZM13 9l6 6m0 -6l-6 6")
 
 /** Drawn the same in light and dark. */
-private val AutoPicture = ImageVector.Builder(defaultWidth = 62.dp, defaultHeight = 46.dp, viewportWidth = 62f, viewportHeight = 46f).apply {
+internal val AutoPicture = ImageVector.Builder(defaultWidth = 62.dp, defaultHeight = 46.dp, viewportWidth = 62f, viewportHeight = 46f).apply {
     fun part(color: Long, path: String) = addPath(addPathNodes(path), fill = SolidColor(Color(color)))
     fun wheel(x: Int) {
         part(0xFF14181A, "M${x - 7} 39a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z")

@@ -1,6 +1,5 @@
 package dev.expensetracker.prototype
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -251,10 +249,7 @@ private fun ShareToggle(on: Boolean, set: (Boolean) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Share", Modifier.semantics { contentDescription = "Share with family" }, fontWeight = FontWeight.SemiBold)
-        Box(
-            Modifier.size(50.dp, 30.dp).background(Meter.colors.box, RoundedCornerShape(6.dp)).padding(4.dp),
-            if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(20.dp, 22.dp).background(if (on) Meter.colors.accent else Meter.colors.idle, RoundedCornerShape(4.dp))) }
+        SwitchBox(on)
     }
 }
 

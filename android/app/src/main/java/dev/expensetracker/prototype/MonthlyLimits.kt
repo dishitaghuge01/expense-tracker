@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -41,21 +39,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun CategoryRow(total: CategoryTotal) {
     val limit = total.limitPaise
-    val over = limit != null && total.netPaise > limit
     val detail = limit?.let {
         val rest = it - total.netPaise
-        if (over) "${Inr.formatPaise(-rest)} over the ${Inr.formatPaise(it)} limit" else "${Inr.formatPaise(rest)} left of ${Inr.formatPaise(it)}"
+        if (rest < 0) "${Inr.short(-rest)} over your ${Inr.short(it)} limit" else "${Inr.short(rest)} left of ${Inr.short(it)}"
     }
-    Column {
-        AmountRow(total.name ?: "Uncategorised", detail, total.netPaise)
-        if (limit != null) {
-            LinearProgressIndicator(
-                progress = { (total.netPaise.toFloat() / limit).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clearAndSetSemantics { },
-                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
+    AmountRow(total.name ?: "Uncategorised", detail, total.netPaise)
 }
 
 @Composable
@@ -70,17 +58,15 @@ fun LimitList(onLimitSet: () -> Unit) {
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
-            // The month total above already reports that saved expenses could not be opened.
+            // The home page already reports that saved expenses could not be opened.
         }
     }
-    TextButton(onClick = { open = !open }) {
-        Text(if (open) "Hide monthly limits" else "Monthly limits (${limits.count { it.limitPaise != null }})")
-    }
+    Fold("Monthly limits", limits.count { it.limitPaise != null }.let { if (it == 0) "None" else "$it" }, open) { open = !open }
     if (open) {
         Column(Modifier.padding(bottom = 12.dp)) {
             Text(
                 "Tap a category to set a limit. You get one alert at 80% and one at 100% each month.",
-                style = MaterialTheme.typography.bodySmall,
+                color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
             )
             limits.forEach { entry ->
                 Row(

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,20 +56,20 @@ fun CategoryList() {
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
-            // The month total above already reports that saved expenses could not be opened.
+            // The home page already reports that saved expenses could not be opened.
         }
     }
     val (hidden, shown) = categories.partition { it.hidden }
-    TextButton(onClick = { open = !open }) { Text(if (open) "Hide the category list" else "Categories (${shown.size})") }
+    Fold("Categories", "${shown.size}", open) { open = !open }
     if (open) {
         Column(Modifier.padding(bottom = 12.dp)) {
-            Text("Tap a category to rename or hide it.", style = MaterialTheme.typography.bodySmall)
+            Text("Tap a category to rename or hide it.", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
             shown.forEach { CategoryLine(it) { editing = it } }
             if (hidden.isNotEmpty()) {
                 Text("Hidden", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
                 hidden.forEach { CategoryLine(it) { editing = it } }
             }
-            OutlinedButton(onClick = { adding = true }) { Text("Add a category") }
+            LineButton("Add a category") { adding = true }
         }
     }
     if (adding) CategoryDialog(null) { adding = false }

@@ -7,4 +7,9 @@
         <!-- For the calendar. -->
         <item name="android:colorAccent">#14181A</item>
     </style>
+    <!-- Shown for a moment before the home page is drawn. The accent is for the calendar and the clock. -->
+    <style name="Theme.Home" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">#14181A</item>
+    </style>
 </resources>
