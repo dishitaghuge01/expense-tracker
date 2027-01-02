@@ -34,6 +34,13 @@ class AmountInputTest {
         assertEquals("1234567890", keys("12345678901"))
     }
 
+    @Test fun `a total fills the meter with its paise`() {
+        assertEquals(MeterReading("28575", 5, "50", 2), AmountInput.reading(AmountInput.total(2_857_550)))
+        assertEquals(MeterReading("00000", 1, "00", 2), AmountInput.reading(AmountInput.total(0)))
+        assertEquals("45.05", AmountInput.total(-4_505))
+        assertEquals("123456789012.00", AmountInput.total(12_345_678_901_200))
+    }
+
     @Test fun `the meter shows what would be saved`() {
         assertEquals(MeterReading("00000", 0, "00", 0), AmountInput.reading(""))
         assertEquals(MeterReading("00140", 3, "00", 0), AmountInput.reading("140"))

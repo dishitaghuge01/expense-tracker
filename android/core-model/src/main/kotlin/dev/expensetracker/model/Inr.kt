@@ -42,6 +42,9 @@ object Inr {
     /** Checked signed 64-bit accumulation; never silently wraps on overflow. */
     fun sumPaise(values: Iterable<Long>): Long = values.fold(0L, Math::addExact)
 
+    /** For sentences: paise only when there are any. */
+    fun short(paise: Long): String = formatPaise(paise).removeSuffix(".00")
+
     /** Indian grouping for signed summary values, including Long.MIN_VALUE. */
     fun formatPaise(paise: Long): String {
         val digits = paise.toString().removePrefix("-").padStart(3, '0')

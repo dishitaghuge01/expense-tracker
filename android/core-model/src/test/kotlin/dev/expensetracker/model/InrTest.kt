@@ -77,4 +77,10 @@ class InrTest {
         assertThrows(ArithmeticException::class.java) { Inr.sumPaise(listOf(Long.MAX_VALUE, 1L)) }
         assertThrows(ArithmeticException::class.java) { Inr.sumPaise(listOf(Long.MIN_VALUE, -1L)) }
     }
+
+    @Test fun `sentences leave out empty paise`() {
+        assertEquals("₹3,000", Inr.short(300_000))
+        assertEquals("₹3,000.50", Inr.short(300_050))
+        assertEquals("-₹1", Inr.short(-100))
+    }
 }

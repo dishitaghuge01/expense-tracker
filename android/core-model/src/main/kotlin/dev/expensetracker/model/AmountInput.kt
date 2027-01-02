@@ -14,6 +14,9 @@ object AmountInput {
     /** One key of the number pad. A key that would break the amount changes nothing. */
     fun press(text: String, key: Char): String = accept((if (text == "0" && key != '.') "" else text) + key) ?: text
 
+    /** A month's total for the meter, always with paise. The meter shows a minus by itself. */
+    fun total(paise: Long): String = Inr.formatPaise(paise).filter { it.isDigit() || it == '.' }
+
     /** What the meter shows for a half-typed amount: at least five rupee digits, and always two for paise. */
     fun reading(text: String): MeterReading {
         val rupees = text.substringBefore('.')
