@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -146,7 +147,8 @@ fun MeterTheme(content: @Composable () -> Unit) {
                 bodyMedium = plain.bodyMedium.anek(), bodySmall = plain.bodySmall.anek(), labelLarge = plain.labelLarge.anek().copy(fontWeight = FontWeight.SemiBold),
                 labelMedium = plain.labelMedium.anek(), labelSmall = plain.labelSmall.anek(),
             ),
-            content = content,
+            // Text outside a Surface would be black in dark mode too.
+            content = { CompositionLocalProvider(LocalContentColor provides meter.ink, content = content) },
         )
     }
 }

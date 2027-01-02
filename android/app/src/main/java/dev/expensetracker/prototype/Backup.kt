@@ -154,9 +154,9 @@ fun BackupSection(actions: BackupActions, today: LocalDate) {
             Text(
                 "Your expenses are only on this phone. If it is lost or the app is uninstalled, a backup is the only way " +
                     "to get them back. Save it somewhere else, such as Google Drive.",
-                style = MaterialTheme.typography.bodySmall,
+                color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
             )
-            made?.let { Text("Last backup: ${dayLabel(it, today)}. Anything added since is not in it.", style = MaterialTheme.typography.bodySmall) }
+            made?.let { Text("Last backup: ${dayLabel(it, today)}. Anything added since is not in it.", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
             LineButton("Make a backup", onClick = actions.make)
             LineButton("Restore a backup", onClick = actions.restore)
         }

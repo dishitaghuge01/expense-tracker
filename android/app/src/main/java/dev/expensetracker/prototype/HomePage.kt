@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -121,33 +125,49 @@ fun HomePage(month: YearMonth, repeating: List<RepeatingExpense>, backupDue: Boo
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Meter.colors.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            MonthButton(month, today, Modifier.weight(1f), show)
-            MoreMenu(sharing, backupDue && view?.entries.orEmpty().isNotEmpty(), open)
+    @Composable
+    fun Picture(low: Boolean, before: Int) = Column(Modifier.background(Meter.colors.ground)) {
+        val total = view?.netPaise ?: 0
+        MeterBox(
+            AmountInput.total(total), Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp), low = low, negative = total < 0,
+            said = loaded?.let { "${monthLabel(it.first, today)}, ${Inr.formatPaise(total)} spent" } ?: "Opening your expenses",
+        )
+        val spending = view?.entries.orEmpty().filter { it.refundOf == null }.map { it.date to it.amountPaise }
+        City(MonthCity.days(loaded?.first ?: month, spending, today), today) { day ->
+            val at = lines.indexOfFirst { it.key == "day-$day" }
+            if (at >= 0) scope.launch { list.animateScrollToItem(before + at) }
         }
-        LazyColumn(Modifier.weight(1f).background(Meter.colors.panel), list) {
-            item(key = "city") {
-                Column(Modifier.background(Meter.colors.ground)) {
-                    val total = view?.netPaise ?: 0
-                    MeterBox(
-                        AmountInput.total(total), Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp), negative = total < 0,
-                        said = loaded?.let { "${monthLabel(it.first, today)}, ${Inr.formatPaise(total)} spent" } ?: "Opening your expenses",
-                    )
-                    val spending = view?.entries.orEmpty().filter { it.refundOf == null }.map { it.date to it.amountPaise }
-                    City(MonthCity.days(loaded?.first ?: month, spending, today), today) { day ->
-                        val at = lines.indexOfFirst { it.key == "day-$day" }
-                        // The city itself is the first item.
-                        if (at >= 0) scope.launch { list.animateScrollToItem(at + 1) }
-                    }
-                    Spacer(Modifier.fillMaxWidth().background(Meter.colors.panel).heightIn(min = 8.dp))
-                }
-            }
+    }
+
+    @Composable
+    fun Rest(modifier: Modifier, first: (@Composable () -> Unit)?) = Column(modifier.background(Meter.colors.panel)) {
+        LazyColumn(Modifier.weight(1f), list) {
+            first?.let { item(key = "city") { it() } }
+            item(key = "start") { Spacer(Modifier.height(8.dp)) }
             items(lines, key = { it.key }) { Box(Modifier.padding(horizontal = 20.dp)) { it.content() } }
-            item(key = "end") { Spacer(Modifier.heightIn(min = 12.dp)) }
+            item(key = "end") { Spacer(Modifier.height(12.dp)) }
         }
-        Box(Modifier.background(Meter.colors.panel).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
+        Box(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
             MainButton("Add expense", onClick = openQuickAdd)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Meter.colors.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        // A phone on its side has no height for the city above the list.
+        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
+        Column {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                MonthButton(month, today, Modifier.weight(1f), show)
+                MoreMenu(sharing, backupDue && view?.entries.orEmpty().isNotEmpty(), open)
+            }
+            if (beside) {
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Picture(low = true, before = 1) }
+                    Rest(Modifier.weight(1f), null)
+                }
+            } else {
+                Rest(Modifier.weight(1f)) { Picture(low = false, before = 2) }
+            }
         }
     }
     editing?.let { EntryDialog(it) { editing = null } }
