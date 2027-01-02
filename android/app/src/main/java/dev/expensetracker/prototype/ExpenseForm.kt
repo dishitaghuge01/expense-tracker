@@ -3,46 +3,38 @@ package dev.expensetracker.prototype
 import android.app.DatePickerDialog
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.EncryptedStorageException
-import dev.expensetracker.prototype.data.ledger.CategoryChoice
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
 
 private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
@@ -67,126 +59,97 @@ fun problemMessage(failure: Exception): String = when {
     else -> "That didn't save. Please try again."
 }
 
+internal const val STALE = "This changed in the meantime. Close and open it again."
+
 data class FormStart(val amountPaise: Long, val note: String?, val categoryId: UUID?, val forWhom: String? = null)
 
+/** One more thing the sheet can do, after asking. False means the entry changed in the meantime. */
+class Removal(val text: String, val ask: String, val action: suspend () -> Boolean)
+
 /**
- * Amount first, category last: tapping a category is the save button.
- * The caller adds its own [dateField], so one form serves single and repeating expenses.
- * [askFor] is off where the answer could not be kept.
+ * Everything about an expense, for changing one that exists or writing down one that repeats.
+ * The caller adds its own [day], so one form serves both. [askFor] is off where the answer could not be kept.
+ * [save] returns false if the entry changed in the meantime.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExpenseForm(
-    start: FormStart? = null, openKeyboard: Boolean = start == null, askFor: Boolean = true, dateField: @Composable () -> Unit = {},
-    save: suspend (paise: Long, category: CategoryChoice, note: String, forWhom: String) -> Unit,
+fun ExpenseSheet(
+    title: String, start: FormStart?, close: () -> Unit, action: String = "Save", askFor: Boolean = true, remove: Removal? = null,
+    day: @Composable () -> Unit, more: @Composable ColumnScope.(report: (String) -> Unit) -> Unit = {},
+    save: suspend (paise: Long, category: UUID, note: String, forWhom: String) -> Boolean,
 ) {
     val store = LocalContext.current.expenses
-    val scope = rememberCoroutineScope()
-    val focus = remember { FocusRequester() }
+    val sheet = rememberSheet(close)
     var amount by rememberSaveable { mutableStateOf(start?.let { AmountInput.text(it.amountPaise) }.orEmpty()) }
+    var keys by rememberSaveable { mutableStateOf(start == null) }
     var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
     var forWhom by rememberSaveable { mutableStateOf(start?.forWhom.orEmpty()) }
+    var chosen by rememberSaveable { mutableStateOf(start?.categoryId?.toString()) }
     var choosingPerson by remember { mutableStateOf(false) }
-    var people by remember { mutableStateOf<List<String>>(emptyList()) }
-    var categories by remember { mutableStateOf<List<CategoryChoice>>(emptyList()) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val categories = latest(Unit, { sheet.problem = it }) { store.observeChoices(keep = start?.categoryId) }
+    // The categories already report that saved expenses could not be opened.
+    val people = latest(Unit, {}) { store.observeForLabels() }.orEmpty().take(4)
 
-    LaunchedEffect(Unit) {
-        // In a dialog the keyboard would cover the note, date and buttons.
-        if (openKeyboard) focus.requestFocus()
-        try {
-            store.observeChoices(keep = start?.categoryId).collect { categories = it }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            problem = problemMessage(failure)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (!askFor) return@LaunchedEffect
-        try {
-            store.observeForLabels().collect { people = it.take(4) }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            // The categories above already report that saved expenses could not be opened.
-        }
-    }
-
-    fun submit(category: CategoryChoice) {
+    fun finish(action: suspend () -> Boolean) = sheet.act { if (action()) sheet.leave() else sheet.problem = STALE }
+    fun submit() {
         val paise = AmountInput.paise(amount)
-        if (paise == null) {
-            problem = "Enter the amount first."
-            focus.requestFocus()
-            return
-        }
-        if (saving) return
-        saving = true
-        problem = null
-        scope.launch {
-            try {
-                save(paise, category, note, forWhom)
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                problem = problemMessage(failure)
-            } finally {
-                saving = false
-            }
+        // Hidden in the meantime, for example on the page behind this.
+        val category = categories?.firstOrNull { it.id.toString() == chosen }?.id
+        when {
+            paise == null -> { sheet.problem = "Enter the amount first."; keys = true }
+            category == null -> sheet.problem = "Choose a category first."
+            else -> finish { save(paise, category, note, forWhom) }
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = amount,
-            onValueChange = { typed -> AmountInput.accept(typed)?.let { amount = it; problem = null } },
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text("Amount") },
-            prefix = { Text("₹") },
-            textStyle = MaterialTheme.typography.headlineMedium,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        )
-        // The message takes the hint's place, so the category buttons do not move under the finger.
-        Text(
-            problem ?: if (categories.isEmpty()) "Loading categories…" else "Tap a category to save. The rest is optional.",
-            color = if (problem == null) Color.Unspecified else MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite },
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.forEach { category ->
-                FilterChip(
-                    selected = category.id == start?.categoryId, enabled = !saving,
-                    onClick = { submit(category) }, label = { Text(category.name) },
-                )
+    Sheet(
+        sheet, title, SheetButton(action, onClick = ::submit),
+        remove?.let { SheetButton(it.text, it.ask) { finish(it.action) } }, draft = true,
+    ) {
+        AmountEditor(amount, keys, { keys = it }) { amount = it; sheet.problem = null }
+        day()
+        Text("Category", Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() }, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+        if (categories == null) Text("Loading categories…")
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            categories.orEmpty().forEach { PickPlate(it.name, it.id.toString() == chosen) { chosen = it.id.toString(); sheet.problem = null } }
+        }
+        val noteField = @Composable { modifier: Modifier ->
+            Field("Note", note, keys = KeyboardOptions(KeyboardCapitalization.Sentences), modifier = modifier.onFocusChanged { if (it.hasFocus) keys = false }) {
+                note = it
+                sheet.problem = null
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = note, onValueChange = { note = it }, modifier = Modifier.weight(1f),
-                label = { Text("Note") }, singleLine = true,
-            )
-            if (askFor) {
-                OutlinedTextField(
-                    value = forWhom, onValueChange = { forWhom = it.take(40) },
-                    modifier = Modifier.weight(1f).onFocusChanged { choosingPerson = it.isFocused },
-                    label = { Text("Who for") }, singleLine = true,
-                )
+        val personField = @Composable { modifier: Modifier ->
+            Field(
+                "Who for", forWhom, keys = KeyboardOptions(KeyboardCapitalization.Words),
+                modifier = modifier.onFocusChanged { choosingPerson = it.hasFocus; if (it.hasFocus) keys = false },
+            ) { forWhom = it.take(40); sheet.problem = null }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (!askFor || largeText()) {
+            noteField(Modifier)
+            if (askFor) personField(Modifier)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                noteField(Modifier.weight(1f))
+                personField(Modifier.weight(1f))
             }
         }
-        // Only while asked for, so the date stays in sight above the keyboard.
-        if (choosingPerson && people.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                people.forEach { person ->
-                    val chosen = person.equals(forWhom.trim(), ignoreCase = true)
-                    FilterChip(selected = chosen, onClick = { forWhom = if (chosen) "" else person }, label = { Text(person) })
-                }
-            }
+        if (askFor && choosingPerson) PeopleChoice(people, forWhom) { forWhom = it }
+        more { sheet.problem = it }
+    }
+}
+
+/** Names used before. Tapping the chosen one again clears it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PeopleChoice(people: List<String>, forWhom: String, set: (String) -> Unit) {
+    if (people.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        people.forEach { person ->
+            val chosen = person.equals(forWhom.trim(), ignoreCase = true)
+            PickPlate(person, chosen, role = Role.Checkbox) { set(if (chosen) "" else person) }
         }
-        dateField()
     }
 }
 
@@ -196,21 +159,10 @@ fun ExpenseForm(
 fun DateChooser(date: LocalDate, pick: (LocalDate) -> Unit) {
     val context = LocalContext.current
     val today = remember { context.expenses.today() }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(today, today.minusDays(1)).forEach { choice ->
-            FilterChip(
-                selected = date == choice, onClick = { pick(choice) },
-                label = { Text(dayLabel(choice, today)) },
-            )
-        }
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(today, today.minusDays(1)).forEach { choice -> PickPlate(dayLabel(choice, today), date == choice) { pick(choice) } }
         val isOther = date != today && date != today.minusDays(1)
-        FilterChip(
-            selected = isOther,
-            onClick = {
-                context.pickDate(date, today, pick)
-            },
-            label = { Text(if (isOther) dayLabel(date, today) else "Other date") },
-        )
+        PickPlate(if (isOther) dayLabel(date, today) else "Other date", isOther) { context.pickDate(date, today, pick) }
     }
 }
 

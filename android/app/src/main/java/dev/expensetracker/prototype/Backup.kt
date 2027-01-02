@@ -4,19 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,16 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.BackupException
@@ -130,12 +118,7 @@ fun rememberBackupActions(showDialogs: Boolean): BackupActions {
             result = message
         }
     }
-    result?.takeIf { showDialogs }?.let { message ->
-        AlertDialog(
-            onDismissRequest = { result = null }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },
-        )
-    }
+    result?.takeIf { showDialogs }?.let { message -> MessageSheet(message) { result = null } }
     return BackupActions(lastMade, make = { making = true }, restore = { chooseBackup.launch(arrayOf("*/*")) })
 }
 
@@ -166,145 +149,90 @@ fun BackupSection(actions: BackupActions, today: LocalDate) {
 @Composable
 private fun MakeDialog(files: BackupFiles, close: () -> Unit, ready: () -> Unit) {
     val store = LocalContext.current.expenses
-    val scope = rememberCoroutineScope()
+    val sheet = rememberSheet(close)
     // Passwords are never put in saved state, which Android may write to disk.
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
 
     fun make() {
-        problem = when {
+        sheet.problem = when {
             password.length < ExpenseStore.MIN_BACKUP_PASSWORD -> "Use at least ${ExpenseStore.MIN_BACKUP_PASSWORD} characters."
             password != again -> "The two passwords are different."
             else -> null
         }
-        if (problem != null) return
-        busy = true
-        scope.launch {
-            try {
-                files.prepare()
-                store.makeBackup(password, files.outgoing)
-                ready()
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                files.clear()
-                problem = backupProblem(failure)
-            }
-            busy = false
+        if (sheet.problem != null) return
+        sheet.act({ files.clear(); backupProblem(it) }) {
+            files.prepare()
+            store.makeBackup(password, files.outgoing)
+            ready()
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) close() },
-        title = { Text("Make a backup") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Choose a password for this backup. You need it to restore, and nobody can recover it for you, so write it down.")
-                PasswordBox("Password", password, visible) { password = it; problem = null }
-                PasswordBox("Same password again", again, visible) { again = it; problem = null }
-                ShowPassword(visible) { visible = it }
-                Status(problem, if (busy) "Preparing your backup…" else null)
-            }
-        },
-        confirmButton = { TextButton(enabled = !busy, onClick = ::make) { Text("Choose where to save") } },
-        dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("Close") } },
-    )
+    Sheet(sheet, "Make a backup", SheetButton("Choose where to save", onClick = ::make), draft = true) {
+        Text("Choose a password for this backup. You need it to restore, and nobody can recover it for you, so write it down.")
+        PasswordBox("Password", password, visible) { password = it; sheet.problem = null }
+        PasswordBox("Same password again", again, visible) { again = it; sheet.problem = null }
+        ShowPassword(visible) { visible = it }
+        if (sheet.busy) Working("Preparing your backup…")
+    }
 }
 
 /** Password first, then what is in the backup and what it will replace, then the restore itself. */
 @Composable
 private fun RestoreDialog(files: BackupFiles, made: LocalDate, finish: (message: String?) -> Unit) {
     val store = LocalContext.current.expenses
-    val scope = rememberCoroutineScope()
+    val sheet = rememberSheet { finish(null) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<Pair<LedgerContents, LedgerContents>?>(null) }
-
-    fun act(action: suspend () -> Unit) {
-        busy = true
-        problem = null
-        scope.launch {
-            try {
-                action()
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                problem = backupProblem(failure)
-            }
-            busy = false
-        }
-    }
-
     val ready = found
-    AlertDialog(
-        onDismissRequest = { if (!busy) finish(null) },
-        title = { Text("Restore a backup") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (ready == null) {
-                    Text("Enter the password for the backup made ${dayLabel(made, store.today()).replaceFirstChar { it.lowercase() }}.")
-                    PasswordBox("Password", password, visible) { password = it; problem = null }
-                    ShowPassword(visible) { visible = it }
-                } else {
-                    val (backup, phone) = ready
-                    Text("This backup has ${describe(backup)}.")
-                    if (!phone.isEmpty) {
-                        Text(
-                            "Restoring deletes what is on this phone now: ${describe(phone)}. This can't be undone.",
-                            color = MaterialTheme.colorScheme.error,
-                        )
+    Sheet(
+        sheet, "Restore a backup",
+        if (ready == null) {
+            SheetButton("Continue") {
+                if (password.isEmpty()) sheet.problem = "Enter the password first." else {
+                    sheet.act(::backupProblem) { found = store.backupContents(files.incoming, password) to store.contents() }
+                }
+            }
+        } else {
+            SheetButton(if (ready.second.isEmpty) "Restore" else "Delete and restore") {
+                sheet.act(::backupProblem) {
+                    // A rotation must not hide whether it finished.
+                    withContext(NonCancellable) {
+                        store.restoreBackup(files.incoming, password)
+                        finish("Restored ${describe(ready.first)}.")
                     }
                 }
-                Status(problem, if (busy) "Working…" else null)
             }
         },
-        confirmButton = {
-            if (ready == null) {
-                TextButton(enabled = !busy && password.isNotEmpty(), onClick = {
-                    act { found = store.backupContents(files.incoming, password) to store.contents() }
-                }) { Text("Continue") }
-            } else {
-                TextButton(enabled = !busy, onClick = {
-                    act {
-                        // A rotation must not hide whether it finished.
-                        withContext(NonCancellable) {
-                            store.restoreBackup(files.incoming, password)
-                            finish("Restored ${describe(ready.first)}.")
-                        }
-                    }
-                }) { Text(if (ready.second.isEmpty) "Restore" else "Delete and restore") }
+        draft = true,
+    ) {
+        if (ready == null) {
+            Text("Enter the password for the backup made ${dayLabel(made, store.today()).replaceFirstChar { it.lowercase() }}.")
+            PasswordBox("Password", password, visible) { password = it; sheet.problem = null }
+            ShowPassword(visible) { visible = it }
+        } else {
+            val (backup, phone) = ready
+            Text("This backup has ${describe(backup)}.")
+            if (!phone.isEmpty) {
+                Text(
+                    "Restoring deletes what is on this phone now: ${describe(phone)}. This can't be undone.",
+                    Modifier.padding(top = 8.dp), color = Meter.colors.bad, fontWeight = FontWeight.SemiBold,
+                )
             }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = { finish(null) }) { Text("Close") } },
-    )
+        }
+        if (sheet.busy) Working("Working…")
+    }
 }
 
 @Composable
-private fun PasswordBox(label: String, value: String, visible: Boolean, change: (String) -> Unit) = OutlinedTextField(
-    value = value, onValueChange = change, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+private fun PasswordBox(label: String, value: String, visible: Boolean, change: (String) -> Unit) = Field(
+    label, value, keys = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password), secret = !visible, set = change,
 )
 
 @Composable
-private fun ShowPassword(visible: Boolean, change: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(visible, role = Role.Checkbox, onValueChange = change).padding(vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    Checkbox(checked = visible, onCheckedChange = null)
-    Text("Show password")
-}
+private fun ShowPassword(visible: Boolean, change: (Boolean) -> Unit) = SwitchRow("Show password", null, visible, set = change)
 
 @Composable
-private fun Status(problem: String?, progress: String?) {
-    val message = problem ?: progress ?: return
-    Text(
-        message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        color = if (problem == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-    )
-}
+private fun Working(text: String) = Text(text, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Meter.colors.ink2)

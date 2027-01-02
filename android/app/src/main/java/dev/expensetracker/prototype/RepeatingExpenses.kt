@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +39,6 @@ import dev.expensetracker.prototype.data.ledger.RepeatingExpense
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
-
-private const val STALE = "This changed in the meantime. Close and open it again."
 
 fun RepeatingExpense.isDue(today: LocalDate): Boolean = !nextDue.isAfter(today)
 private val RepeatingExpense.title: String get() = note ?: categoryName ?: "Repeating expense"
@@ -117,14 +111,12 @@ fun DueCard(entry: RepeatingExpense) {
     if (changing) {
         var day by rememberSaveable { mutableStateOf(entry.nextDue.toString()) }
         val date = LocalDate.parse(day)
-        FormDialog("Add ${entry.title}", close = { changing = false }) {
-            ExpenseForm(
-                FormStart(entry.amountPaise, entry.note, entry.categoryId),
-                dateField = { DateChooser(date) { day = it.toString() } },
-            ) { paise, category, note, forWhom ->
-                store.confirmRepeating(entry, paise, category.id, note, date, forWhom)
-                changing = false
-            }
+        ExpenseSheet(
+            "Add ${entry.title}", FormStart(entry.amountPaise, entry.note, entry.categoryId), { changing = false }, "Add",
+            day = { DateChooser(date) { day = it.toString() } },
+        ) { paise, category, note, forWhom ->
+            store.confirmRepeating(entry, paise, category, note, date, forWhom)
+            true
         }
     }
 }
@@ -158,52 +150,21 @@ fun RepeatingList(entries: List<RepeatingExpense>) {
 @Composable
 private fun RepeatingDialog(entry: RepeatingExpense?, startDay: Int, close: () -> Unit) {
     val store = LocalContext.current.expenses
-    val scope = rememberCoroutineScope()
     var day by rememberSaveable { mutableStateOf(startDay.toString()) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    FormDialog(
-        if (entry == null) "New repeating expense" else "Edit repeating expense", close,
-        delete = entry?.let {
-            {
-                scope.launch {
-                    try {
-                        if (store.deleteRepeating(it)) close() else problem = STALE
-                    } catch (failure: CancellationException) {
-                        throw failure
-                    } catch (failure: Exception) {
-                        problem = problemMessage(failure)
-                    }
-                }
+    ExpenseSheet(
+        if (entry == null) "New repeating expense" else "Edit repeating expense",
+        entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }, close, askFor = false,
+        remove = entry?.let { Removal("Delete", "Delete this repeating expense? Expenses it already added stay in your list.") { store.deleteRepeating(it) } },
+        day = {
+            Field("Day of the month, 1 to 31", day, keys = KeyboardOptions(keyboardType = KeyboardType.Number)) { typed ->
+                if (typed.length <= 2 && typed.all { it in '0'..'9' }) day = typed
             }
         },
-    ) {
-        problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        // Above the form, where the keyboard cannot cover it.
-        OutlinedTextField(
-            value = day, onValueChange = { typed -> if (typed.length <= 2 && typed.all { it in '0'..'9' }) day = typed },
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), singleLine = true,
-            label = { Text("Day of the month, 1 to 31") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-        ExpenseForm(
-            entry?.let { FormStart(it.amountPaise, it.note, it.categoryId) }, openKeyboard = false, askFor = false,
-        ) { paise, category, note, _ ->
-            val chosen = (day.toIntOrNull() ?: 0).also(MonthlyDue::requireDay)
-            if (entry == null) {
-                store.addRepeating(paise, category.id, note, chosen)
-                close()
-            } else if (store.editRepeating(entry, paise, category.id, note, chosen)) close() else problem = STALE
+    ) { paise, category, note, _ ->
+        val chosen = (day.toIntOrNull() ?: 0).also(MonthlyDue::requireDay)
+        if (entry != null) store.editRepeating(entry, paise, category, note, chosen) else {
+            store.addRepeating(paise, category, note, chosen)
+            true
         }
     }
-}
-
-@Composable
-private fun FormDialog(title: String, close: () -> Unit, delete: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } },
-        dismissButton = delete?.let { { TextButton(onClick = it) { Text("Delete") } } },
-    )
 }

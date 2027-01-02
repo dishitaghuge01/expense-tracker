@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -253,7 +252,7 @@ private fun StartFamily(syncing: FamilySyncing, requests: Requests) {
         Text("Share the spending you choose with the people you live with. Everything else stays on this phone.", Modifier.padding(vertical = 4.dp))
         Field("Your name in the family", myName, keys = names) { myName = it.take(Family.MAX_NAME) }
         Part("Start a family") {
-            Field("Family name", familyName, "For example, Our home", names) { familyName = it.take(Family.MAX_FAMILY_NAME) }
+            Field("Family name", familyName, hint = "For example, Our home", keys = names) { familyName = it.take(Family.MAX_FAMILY_NAME) }
             MainButton("Start a family", enabled = !requests.busy) {
                 requests.startIf(myName.isNotBlank() && familyName.isNotBlank(), "Enter your name and a name for the family first.") {
                     syncing.act { create(myName, familyName) }
@@ -262,7 +261,7 @@ private fun StartFamily(syncing: FamilySyncing, requests: Requests) {
         }
         Spacer(Modifier.height(8.dp))
         Part("Join with a code") {
-            Field("Code", code, "From someone in the family", KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false)) { code = it.take(40) }
+            Field("Code", code, hint = "From someone in the family", keys = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false)) { code = it.take(40) }
             LineButton("Join", Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !requests.busy) {
                 requests.startIf(myName.isNotBlank() && code.isNotBlank(), "Enter your name and the code first.") { syncing.act { join(myName, code) } }
             }
@@ -314,13 +313,10 @@ private fun Invite(syncing: FamilySyncing, requests: Requests, members: List<Str
 }
 
 @Composable
-private fun Confirm(title: String, text: String, action: String, close: () -> Unit, confirmed: () -> Unit) = AlertDialog(
-    onDismissRequest = close,
-    title = { Text(title) },
-    text = { Text(text) },
-    confirmButton = { TextButton(onClick = { close(); confirmed() }) { Text(action) } },
-    dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
-)
+private fun Confirm(title: String, text: String, action: String, close: () -> Unit, confirmed: () -> Unit) {
+    val sheet = rememberSheet(close)
+    Sheet(sheet, title, SheetButton(action) { sheet.leave(confirmed) }, SheetButton("Cancel") { sheet.leave() }) { Text(text) }
+}
 
 /** What the server refused, for every list that shows your own expenses. */
 val LocalRefusals = compositionLocalOf<Map<UUID, Refusal>> { emptyMap() }
@@ -341,15 +337,18 @@ fun ShareRow(entry: ExpenseEntry, report: (String) -> Unit) {
     var shared by remember { mutableStateOf(entry.shared) }
     var under by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    Text(
+    // Right after a tap the answer is not known yet.
+    val refusal = LocalRefusals.current[entry.sharedId]?.takeIf { shared && entry.shared }
+    SwitchRow(
+        "Share with family",
         when {
+            refusal != null -> (if (refusal.older) "Your family still has it as it was: " else "Your family doesn't have it: ") + refusalReason(refusal.code)
             !shared -> "Only you can see this."
             under != null -> "Shared with your family under “$under”."
             else -> "Shared with your family. Changes and deleting count there too."
         },
-        style = MaterialTheme.typography.bodySmall,
-    )
-    TextButton(enabled = !busy, onClick = {
+        shared, enabled = !busy,
+    ) {
         busy = true
         scope.launch {
             try {
@@ -363,5 +362,5 @@ fun ShareRow(entry: ExpenseEntry, report: (String) -> Unit) {
                 busy = false
             }
         }
-    }) { Text(if (shared) "Stop sharing" else "Share with family") }
+    }
 }

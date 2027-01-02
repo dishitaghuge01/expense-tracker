@@ -85,13 +85,13 @@ private fun LinkRow(title: String, open: () -> Unit) = Row(
 }
 
 @Composable
-fun SwitchRow(title: String, detail: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) = Row(
+fun SwitchRow(title: String, detail: String?, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = set).padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Text(title, fontWeight = FontWeight.SemiBold)
-        Text(detail, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+        detail?.let { Text(it, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
     }
     SwitchBox(on)
 }

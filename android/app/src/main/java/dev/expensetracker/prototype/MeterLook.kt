@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +78,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -304,16 +307,36 @@ fun CodeBox(code: String, modifier: Modifier = Modifier) = Row(
     }
 }
 
-/** A text box with its name above it. */
+/** One of a few things to choose from. The chosen one looks like a number plate. */
 @Composable
-fun Field(name: String, value: String, hint: String = "", keys: KeyboardOptions = KeyboardOptions.Default, set: (String) -> Unit) = Column(
-    Modifier.padding(vertical = 8.dp),
+fun PickPlate(text: String, on: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, onClick: () -> Unit) = Box(
+    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Meter.colors.accent else Meter.colors.key)
+        .selectable(on, enabled, role, onClick = onClick).padding(1.5.dp)
+        .border(1.5.dp, if (on) Meter.colors.onAccent else Color.Transparent, RoundedCornerShape(4.5.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
+    Alignment.Center,
 ) {
+    Text(
+        text, color = if (on) Meter.colors.onAccent else Meter.colors.ink, textAlign = TextAlign.Center,
+        style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp),
+    )
+}
+
+/** Too large for two things next to each other. */
+@Composable
+fun largeText() = LocalDensity.current.fontScale > 1.3f
+
+/** A text box with its name above it. A [secret] is shown as dots. */
+@Composable
+fun Field(
+    name: String, value: String, modifier: Modifier = Modifier, hint: String = "", keys: KeyboardOptions = KeyboardOptions.Default,
+    actions: KeyboardActions = KeyboardActions.Default, secret: Boolean = false, set: (String) -> Unit,
+) = Column(modifier.padding(vertical = 8.dp)) {
     Text(name, Modifier.clearAndSetSemantics {}, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
     TextField(
         value, set, Modifier.fillMaxWidth().semantics { contentDescription = name },
         textStyle = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
-        placeholder = { if (hint.isNotEmpty()) Text(hint) }, singleLine = true, shape = RoundedCornerShape(6.dp), keyboardOptions = keys,
+        placeholder = { if (hint.isNotEmpty()) Text(hint) }, singleLine = true, shape = RoundedCornerShape(6.dp), keyboardOptions = keys, keyboardActions = actions,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Meter.colors.key, unfocusedContainerColor = Meter.colors.key,
             focusedIndicatorColor = Meter.colors.ink, unfocusedIndicatorColor = Color.Transparent,
@@ -409,6 +432,7 @@ private fun outline(width: Int, height: Int, stroke: Float, path: String) =
 
 val DownIcon = outline(20, 20, 2.2f, "M5 8l5 5l5 -5")
 val BackIcon = outline(24, 24, 2.2f, "M19 12H5M12 19L5 12L12 5")
+val CloseIcon = outline(24, 24, 2.2f, "M6 6L18 18M18 6L6 18")
 val ReloadIcon = outline(20, 20, 2f, "M16.5 10a6.5 6.5 0 1 1 -2 -4.7M15 2v4h-4")
 val MoreIcon = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
     .addPath(addPathNodes("M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"), fill = SolidColor(Color.Black))

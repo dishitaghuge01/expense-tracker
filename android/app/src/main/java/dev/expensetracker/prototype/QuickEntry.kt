@@ -1,12 +1,9 @@
 package dev.expensetracker.prototype
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,9 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,12 +39,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +50,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -80,7 +72,6 @@ fun QuickEntry(room: DpSize, openHome: () -> Unit, save: suspend (NewExpense) ->
     val low = room.height < 720.dp
     val store = LocalContext.current.expenses
     val scope = rememberCoroutineScope()
-    val keyboard = remember { FocusRequester() }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var forWhom by rememberSaveable { mutableStateOf("") }
@@ -120,17 +111,7 @@ fun QuickEntry(room: DpSize, openHome: () -> Unit, save: suspend (NewExpense) ->
         return
     }
 
-    // Keys of a real keyboard work too.
-    LaunchedEffect(Unit) { keyboard.requestFocus() }
-    val typing = Modifier.focusRequester(keyboard).onKeyEvent { event ->
-        val typed = event.utf16CodePoint.toChar()
-        when {
-            event.type != KeyEventType.KeyDown -> false
-            event.key == Key.Backspace -> { amount = amount.dropLast(1); true }
-            typed in '0'..'9' || typed == '.' -> { type(typed); true }
-            else -> false
-        }
-    }.focusable()
+    val typing = Modifier.numberKeys(::type) { amount = amount.dropLast(1) }
     // On its side a phone has no height for keys under the categories, so they go next to them.
     val beside = room.height < 600.dp && room.width >= 560.dp
     // Half of a shared screen: too small for everything, so all of it scrolls.
@@ -254,7 +235,6 @@ private fun ShareToggle(on: Boolean, set: (Boolean) -> Unit) {
 }
 
 /** The only part that needs the phone's keyboard, so it takes the place of the categories and keys while it is open. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteFields(note: String, setNote: (String) -> Unit, forWhom: String, setForWhom: (String) -> Unit, done: () -> Unit) {
     val store = LocalContext.current.expenses
@@ -262,23 +242,12 @@ private fun NoteFields(note: String, setNote: (String) -> Unit, forWhom: String,
     // The categories already report that saved expenses could not be opened.
     val people = latest(Unit, {}) { store.observeForLabels() }.orEmpty().take(4)
     LaunchedEffect(Unit) { first.requestFocus() }
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            note, setNote, Modifier.fillMaxWidth().focusRequester(first), label = { Text("Note") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-        )
-        OutlinedTextField(
-            forWhom, { setForWhom(it.take(40)) }, Modifier.fillMaxWidth(), label = { Text("Who for") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { done() },
-        )
-        if (people.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                people.forEach { person ->
-                    val chosen = person.equals(forWhom.trim(), ignoreCase = true)
-                    FilterChip(chosen, onClick = { setForWhom(if (chosen) "" else person) }, label = { Text(person) })
-                }
-            }
-        }
-        PlateButton("Done", "Back to the amount", true, Modifier.fillMaxWidth(), onClick = done)
+    Column(Modifier.padding(top = 8.dp)) {
+        Field("Note", note, keys = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next), modifier = Modifier.focusRequester(first), set = setNote)
+        Field(
+            "Who for", forWhom, keys = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done), actions = KeyboardActions { done() },
+        ) { setForWhom(it.take(40)) }
+        PeopleChoice(people, forWhom, setForWhom)
+        PlateButton("Done", "Back to the amount", true, Modifier.fillMaxWidth().padding(top = 10.dp), onClick = done)
     }
 }

@@ -1,30 +1,21 @@
 package dev.expensetracker.prototype
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -54,7 +43,6 @@ import dev.expensetracker.prototype.data.ledger.PersonTotal
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
 
 /** The family's side of the home screen: what was shared this month, who paid, and every shared expense. */
 @Composable
@@ -172,55 +160,40 @@ private fun FamilyEntryRow(entry: FamilyEntry, open: () -> Unit) = AmountRow(
 ) { Pane(entry.number) }
 
 /** One shared expense, in the same box as quick entry. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FamilyEntrySheet(entry: FamilyEntry, today: LocalDate, close: () -> Unit, takeBack: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var leaving by remember { mutableStateOf(false) }
-    fun leave(then: () -> Unit = {}) {
-        if (leaving) return
-        leaving = true
-        scope.launch { state.hide() }.invokeOnCompletion { close(); then() }
-    }
-    ModalBottomSheet(
-        close, sheetState = state, shape = RectangleShape, containerColor = Meter.colors.panel, contentColor = Meter.colors.ink, dragHandle = null,
-        scrimColor = Color.Black.copy(alpha = 0.52f),
+    val sheet = rememberSheet(close)
+    val refund = entry.refundOf != null
+    Sheet(
+        sheet, null, SheetButton("Close") { sheet.leave() },
+        if (entry.mine && !refund) SheetButton("Stop sharing") { sheet.leave(takeBack) } else null,
     ) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(Meter.colors.accent))
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp)) {
-            val refund = entry.refundOf != null
-            MeterBox(
-                AmountInput.total(entry.effectPaise), negative = refund,
-                said = (if (refund) "Refund of " else "") + Inr.formatPaise(entry.amountPaise),
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Pane(entry.number)
-                Column(Modifier.weight(1f)) {
-                    Text(if (refund) "Refund: ${entry.title()}" else entry.title())
-                    Text(
-                        listOfNotNull(entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today), "not sent yet".takeIf { entry.waiting })
-                            .joinToString(" · "),
-                        color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Text("${if (refund) "Back to" else "Paid by"} ${if (entry.mine) "you" else entry.payer}", Modifier.widthIn(max = 160.dp), textAlign = TextAlign.End)
+        MeterBox(
+            AmountInput.total(entry.effectPaise), negative = refund,
+            said = (if (refund) "Refund of " else "") + Inr.formatPaise(entry.amountPaise),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pane(entry.number)
+            Column(Modifier.weight(1f)) {
+                Text(if (refund) "Refund: ${entry.title()}" else entry.title())
+                Text(
+                    listOfNotNull(entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today), "not sent yet".takeIf { entry.waiting })
+                        .joinToString(" · "),
+                    color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
+                )
             }
-            Text(
-                when {
-                    !entry.mine -> "Only ${entry.payer} can change it or stop sharing it."
-                    refund -> "It follows its expense. To correct it, change it in your own list."
-                    else -> "To correct it, change it in your own list. If you stop sharing, it leaves the family's list and stays in yours."
-                },
-                Modifier.padding(bottom = 14.dp),
-            )
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (entry.mine && !refund) LineButton("Stop sharing", Modifier.weight(1f).fillMaxHeight()) { leave(takeBack) }
-                MainButton("Close", Modifier.weight(1f)) { leave() }
-            }
+            Text("${if (refund) "Back to" else "Paid by"} ${if (entry.mine) "you" else entry.payer}", Modifier.widthIn(max = 160.dp), textAlign = TextAlign.End)
         }
+        Text(
+            when {
+                !entry.mine -> "Only ${entry.payer} can change it or stop sharing it."
+                refund -> "It follows its expense. To correct it, change it in your own list."
+                else -> "To correct it, change it in your own list. If you stop sharing, it leaves the family's list and stays in yours."
+            },
+            Modifier.padding(bottom = 4.dp),
+        )
     }
 }

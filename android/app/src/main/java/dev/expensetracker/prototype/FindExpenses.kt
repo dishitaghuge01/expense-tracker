@@ -17,14 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,12 +33,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.Inr
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.ledger.Category
@@ -117,10 +123,7 @@ fun SearchPage(back: () -> Unit) {
     ListPage("Find expenses", back) {
         item(key = "filters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = words, onValueChange = { words = it.take(80) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Note, category, person or amount") },
-                )
+                Field("Note, category, person or amount", words, keys = KeyboardOptions(imeAction = ImeAction.Search)) { words = it.take(80) }
                 val thisMonth = YearMonth.from(today)
                 Choices("When", listOf(thisMonth, thisMonth.minusMonths(1)).map { it.toString() to monthFormat.format(it) }, month) { month = it }
                 Choices("Category", categories.map { it.id.toString() to it.name }, category) { category = it }
@@ -128,12 +131,20 @@ fun SearchPage(back: () -> Unit) {
             }
         }
         item(key = "result") {
-            Text(
-                problem ?: found?.let {
-                    if (it.entries.isEmpty()) "Nothing matches." else "${it.entries.size} found · ${Inr.formatPaise(it.netPaise)}"
-                } ?: "Looking…",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Column(Modifier.padding(top = 8.dp)) {
+                HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val some = found?.takeIf { it.entries.isNotEmpty() }
+                    Text(
+                        problem ?: some?.let { "${it.entries.size} found" } ?: if (found == null) "Looking…" else "Nothing matches.",
+                        Modifier.weight(1f), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold,
+                    )
+                    some?.let { Text(Inr.formatPaise(it.netPaise), style = AmountStyle) }
+                }
+            }
         }
         items(found?.entries.orEmpty(), key = { it.id.toString() }) { entry -> EntryRow(entry, today) { open = entry } }
     }
@@ -144,17 +155,17 @@ fun SearchPage(back: () -> Unit) {
 @Composable
 private fun Choices(title: String, options: List<Pair<String, String>>, chosen: String?, choose: (String?) -> Unit) {
     Row(
-        Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
+        Text(title, Modifier.padding(end = 4.dp), color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
         options.forEach { (key, name) ->
-            FilterChip(selected = key == chosen, onClick = { choose(key.takeIf { it != chosen }) }, label = { Text(name) })
+            PickPlate(name, key == chosen, role = Role.Checkbox) { choose(key.takeIf { it != chosen }) }
         }
     }
 }
 
-/** Shared spending joins this page once family sharing exists. Until then it covers this phone only. */
+/** Your own spending only. What the family shares is on the home screen. */
 @Composable
 fun WeekPage(due: Int, back: () -> Unit) {
     val store = LocalContext.current.expenses
@@ -170,14 +181,26 @@ fun WeekPage(due: Int, back: () -> Unit) {
 
     ListPage("Weekly review", back) {
         item(key = "week") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { shown = monday.minusDays(7).toString() }) { Text("Earlier") }
-                TextButton(enabled = monday < thisMonday, onClick = { shown = monday.plusDays(7).toString() }) { Text("Later") }
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ shown = monday.minusDays(7).toString() }, Modifier.offset(x = (-14).dp)) {
+                        Icon(DownIcon, "The week before", Modifier.size(24.dp).rotate(90f))
+                    }
+                    Text(
+                        "${shortDay.format(monday)} to ${shortDay.format(monday.plusDays(6))}", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    )
+                    IconButton({ shown = monday.plusDays(7).toString() }, Modifier.offset(x = 14.dp), enabled = monday < thisMonday) {
+                        Icon(DownIcon, "The week after", Modifier.size(24.dp).rotate(-90f))
+                    }
+                }
+                val total = week?.netPaise ?: 0
+                MeterBox(AmountInput.total(total), negative = total < 0, said = if (week == null) "Adding it up" else "You spent ${Inr.formatPaise(total)}")
+                WeekStreet(week?.days.orEmpty(), today, Modifier.padding(top = 10.dp))
+                problem?.let { Text(it, Modifier.padding(top = 10.dp), color = Meter.colors.bad) }
+                week?.let { Text("${Inr.formatPaise(it.weekBeforePaise)} the whole week before", Modifier.padding(top = 10.dp)) }
+                if (due > 0) Notice("$due repeating expense${if (due == 1) " is" else "s are"} waiting on the home screen.")
             }
-            Text("${shortDay.format(monday)} to ${shortDay.format(monday.plusDays(6))}", style = MaterialTheme.typography.titleMedium)
-            Text(week?.let { Inr.formatPaise(it.netPaise) } ?: problem ?: "Adding it up…", style = MaterialTheme.typography.headlineLarge)
-            week?.let { Text("${Inr.formatPaise(it.weekBeforePaise)} the whole week before") }
-            if (due > 0) Text("$due repeating expense${if (due == 1) " is" else "s are"} waiting on the home screen.")
         }
         week?.let { shownWeek ->
             section("Each day")
