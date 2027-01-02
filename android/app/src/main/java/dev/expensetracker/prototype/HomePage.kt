@@ -2,7 +2,6 @@ package dev.expensetracker.prototype
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.expensetracker.model.AmountInput
+import dev.expensetracker.model.CityExpense
 import dev.expensetracker.model.Inr
 import dev.expensetracker.model.MonthCity
 import dev.expensetracker.prototype.data.ledger.ExpenseEntry
@@ -66,31 +67,103 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 private val monthName = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
+private val shortMonth = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private val dayName = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
 
 /** The year only where it is not this one. */
 private fun monthLabel(month: YearMonth, today: LocalDate) = (if (month.year == today.year) monthName else monthFormat).format(month)
 
-private fun dayHeading(date: LocalDate, today: LocalDate) =
+internal fun dayHeading(date: LocalDate, today: LocalDate) =
     if (date >= today.minusDays(1)) dayLabel(date, today) else dayName.format(date)
 
 /** One line of the page. The key lets a tap on the city find its day. */
-private class Line(val key: String, val content: @Composable () -> Unit)
+internal class Line(val key: String, val content: @Composable () -> Unit)
 
-/** The month on the meter, its days as a city, then what needs a decision and every expense. */
+/** What fills the page, once for your own list and once for the family's. [month] is null until it is read. */
+internal class HomeContent(
+    val month: YearMonth?, val netPaise: Long, val whose: String, val spending: List<CityExpense>, val lines: List<Line>, val months: List<YearMonth>,
+    val others: Int = 0,
+)
+
+/** The month on the meter, its days as a city, then what needs a decision and every expense. In a [family], the same for what it shares. */
 @Composable
-fun HomePage(month: YearMonth, repeating: List<RepeatingExpense>, backupDue: Boolean, show: (YearMonth) -> Unit, open: (Page) -> Unit, openQuickAdd: () -> Unit) {
-    val store = LocalContext.current.expenses
-    val today = store.today()
+fun HomePage(
+    month: YearMonth, repeating: List<RepeatingExpense>, backupDue: Boolean, family: FamilySyncing?, sharing: Boolean, familyShown: Boolean,
+    showFamily: (Boolean) -> Unit, show: (YearMonth) -> Unit, open: (Page) -> Unit, openQuickAdd: () -> Unit,
+) {
+    val today = LocalContext.current.expenses.today()
     val scope = rememberCoroutineScope()
-    val sharing = rememberFamilyActive()
+    val mine = myMonth(month, repeating, sharing, today)
+    // Both are ready all the time, so changing between them has no empty moment.
+    val theirs = if (family != null && sharing) familyMonth(family, month, today) else null
+    val content = theirs?.takeIf { familyShown } ?: mine
+    val myList = rememberLazyListState()
+    val theirList = rememberLazyListState()
+    val list = if (content === mine) myList else theirList
+    val lines = listOfNotNull(family?.news?.let { Line("news") { News(it, family::dismissNews) } }) + content.lines
+
+    @Composable
+    fun Picture(low: Boolean, before: Int) = Column(Modifier.background(Meter.colors.ground)) {
+        val total = content.netPaise
+        MeterBox(
+            AmountInput.total(total), Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp), low = low, negative = total < 0,
+            said = content.month?.let { "${monthLabel(it, today)}, ${content.whose} ${Inr.formatPaise(total)}" } ?: "Opening your expenses",
+        )
+        City(MonthCity.days(content.month ?: month, content.spending, today), today, others = content.others) { day ->
+            val at = lines.indexOfFirst { it.key == "day-$day" }
+            if (at >= 0) scope.launch { list.animateScrollToItem(before + at) }
+        }
+    }
+
+    @Composable
+    fun Rest(modifier: Modifier, first: (@Composable () -> Unit)?) = Column(modifier.background(Meter.colors.panel)) {
+        LazyColumn(Modifier.weight(1f), list) {
+            first?.let { item(key = "city") { it() } }
+            item(key = "start") { Spacer(Modifier.height(8.dp)) }
+            items(lines, key = { it.key }) { Box(Modifier.padding(horizontal = 20.dp)) { it.content() } }
+            item(key = "end") { Spacer(Modifier.height(12.dp)) }
+        }
+        Box(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
+            MainButton("Add expense", onClick = openQuickAdd)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Meter.colors.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        // A phone on its side has no height for the city above the list.
+        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
+        // With large text the tabs get a line of their own.
+        val roomy = maxWidth / LocalDensity.current.fontScale >= 340.dp
+        val tabs = @Composable { modifier: Modifier ->
+            if (theirs != null) Tabs(listOf("Mine", "Family"), if (familyShown) 1 else 0, modifier) { showFamily(it == 1) }
+        }
+        Column {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                MonthButton(month, today, short = theirs != null, content.months.takeIf { content !== mine }, Modifier.weight(1f), show)
+                if (roomy) tabs(Modifier)
+                MoreMenu(sharing, backupDue && mine.spending.isNotEmpty(), open)
+            }
+            if (!roomy) tabs(Modifier.padding(start = 20.dp, bottom = 8.dp))
+            if (beside) {
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Picture(low = true, before = 1) }
+                    Rest(Modifier.weight(1f), null)
+                }
+            } else {
+                Rest(Modifier.weight(1f)) { Picture(low = false, before = 2) }
+            }
+        }
+    }
+}
+
+/** Your own list, which never leaves the phone by itself. */
+@Composable
+private fun myMonth(month: YearMonth, repeating: List<RepeatingExpense>, sharing: Boolean, today: LocalDate): HomeContent {
+    val store = LocalContext.current.expenses
     // The last month stays until the next one is read, so the wheels roll from one to the other.
     var loaded by remember { mutableStateOf<Pair<YearMonth, MonthView>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ExpenseEntry?>(null) }
     var allCategories by rememberSaveable { mutableStateOf(false) }
-    val list = rememberLazyListState()
-
     LaunchedEffect(month) {
         try {
             store.observeMonth(month).collect { loaded = month to it }
@@ -100,6 +173,7 @@ fun HomePage(month: YearMonth, repeating: List<RepeatingExpense>, backupDue: Boo
             problem = problemMessage(failure)
         }
     }
+    editing?.let { EntryDialog(it) { editing = null } }
 
     val view = loaded?.second
     val lines = buildList {
@@ -124,76 +198,35 @@ fun HomePage(month: YearMonth, repeating: List<RepeatingExpense>, backupDue: Boo
             add(Line("private") { Notice("Only what you have added. " + if (sharing) "Your family sees only what you share." else "Private to this phone.") })
         }
     }
-
-    @Composable
-    fun Picture(low: Boolean, before: Int) = Column(Modifier.background(Meter.colors.ground)) {
-        val total = view?.netPaise ?: 0
-        MeterBox(
-            AmountInput.total(total), Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp), low = low, negative = total < 0,
-            said = loaded?.let { "${monthLabel(it.first, today)}, ${Inr.formatPaise(total)} spent" } ?: "Opening your expenses",
-        )
-        val spending = view?.entries.orEmpty().filter { it.refundOf == null }.map { it.date to it.amountPaise }
-        City(MonthCity.days(loaded?.first ?: month, spending, today), today) { day ->
-            val at = lines.indexOfFirst { it.key == "day-$day" }
-            if (at >= 0) scope.launch { list.animateScrollToItem(before + at) }
-        }
-    }
-
-    @Composable
-    fun Rest(modifier: Modifier, first: (@Composable () -> Unit)?) = Column(modifier.background(Meter.colors.panel)) {
-        LazyColumn(Modifier.weight(1f), list) {
-            first?.let { item(key = "city") { it() } }
-            item(key = "start") { Spacer(Modifier.height(8.dp)) }
-            items(lines, key = { it.key }) { Box(Modifier.padding(horizontal = 20.dp)) { it.content() } }
-            item(key = "end") { Spacer(Modifier.height(12.dp)) }
-        }
-        Box(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
-            MainButton("Add expense", onClick = openQuickAdd)
-        }
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().background(Meter.colors.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-        // A phone on its side has no height for the city above the list.
-        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
-        Column {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                MonthButton(month, today, Modifier.weight(1f), show)
-                MoreMenu(sharing, backupDue && view?.entries.orEmpty().isNotEmpty(), open)
-            }
-            if (beside) {
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Picture(low = true, before = 1) }
-                    Rest(Modifier.weight(1f), null)
-                }
-            } else {
-                Rest(Modifier.weight(1f)) { Picture(low = false, before = 2) }
-            }
-        }
-    }
-    editing?.let { EntryDialog(it) { editing = null } }
+    return HomeContent(
+        month = loaded?.first, netPaise = view?.netPaise ?: 0, whose = "you spent", lines = lines, months = emptyList(),
+        spending = view?.entries.orEmpty().filter { it.refundOf == null }.map { CityExpense(it.date, it.amountPaise) },
+    )
 }
 
 @Composable
-private fun Notice(text: String, bad: Boolean = false) = Text(
+internal fun Notice(text: String, bad: Boolean = false) = Text(
     text, Modifier.padding(vertical = 10.dp).semantics { if (bad) liveRegion = LiveRegionMode.Polite },
     color = if (bad) Meter.colors.bad else Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
 )
 
+/** [beside] is for something small at the end of the line. */
 @Composable
-private fun Heading(text: String) = Text(
-    text, Modifier.padding(top = 14.dp).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold,
-)
+internal fun Heading(text: String, beside: @Composable () -> Unit = {}) = Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
+    beside()
+}
 
-/** This month and every other one with an expense in it. */
+/** This month and every other one with an expense in it. [known] is for months that are not from your own list. */
 @Composable
-private fun MonthButton(month: YearMonth, today: LocalDate, modifier: Modifier, show: (YearMonth) -> Unit) {
+private fun MonthButton(month: YearMonth, today: LocalDate, short: Boolean, known: List<YearMonth>?, modifier: Modifier, show: (YearMonth) -> Unit) {
     val store = LocalContext.current.expenses
     var open by remember { mutableStateOf(false) }
     var months by remember { mutableStateOf(listOf(YearMonth.from(today))) }
     LaunchedEffect(open) {
         if (!open) return@LaunchedEffect
         try {
-            months = (store.exportMonths().map { it.month } + YearMonth.from(today) + month).distinct().sortedDescending()
+            months = ((known ?: store.exportMonths().map { it.month }) + YearMonth.from(today) + month).distinct().sortedDescending()
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
@@ -205,7 +238,9 @@ private fun MonthButton(month: YearMonth, today: LocalDate, modifier: Modifier, 
             Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Choose a month", role = Role.Button) { open = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(monthLabel(month, today), Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+            // Next to the tabs there is no room for "September 2026".
+            val name = if (short && month.year != today.year) shortMonth.format(month) else monthLabel(month, today)
+            Text(name, Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(4.dp))
             Icon(DownIcon, null, Modifier.size(20.dp))
         }
@@ -225,7 +260,7 @@ private fun MoreMenu(sharing: Boolean, backupDue: Boolean, show: (Page) -> Unit)
             fun choice(name: String, page: Page) = DropdownMenuItem({ Text(name) }, onClick = { open = false; show(page) })
             choice("Find expenses", Page.SEARCH)
             choice("Weekly review", Page.WEEK)
-            if (sharing) choice("Family", Page.FAMILY)
+            if (sharing) choice("Family members", Page.FAMILY)
             choice(if (backupDue) "Settings · time for a backup" else "Settings", Page.SETTINGS)
         }
     }

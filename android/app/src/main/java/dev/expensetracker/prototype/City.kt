@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,11 +37,12 @@ private val ROAD = 46.dp
 private val MARKED = listOf(1, 8, 15, 22, 29)
 
 /**
- * The month as a street: one building a day, one lit window an expense, and the auto at [today].
+ * The month as a street: one building a day, one lit window an expense in the colour of who paid, and the auto at [today].
+ * [others] is how many more people are in the family, for the auto.
  * Windows are too small to tap, so a tap [pick]s the day. The list below offers the same without the picture.
  */
 @Composable
-fun City(days: List<CityDay>, today: LocalDate, modifier: Modifier = Modifier, pick: (LocalDate) -> Unit) {
+fun City(days: List<CityDay>, today: LocalDate, modifier: Modifier = Modifier, others: Int = 0, pick: (LocalDate) -> Unit) {
     val colors = Meter.colors
     val measurer = rememberTextMeasurer()
     val now by rememberUpdatedState(days)
@@ -70,7 +72,7 @@ fun City(days: List<CityDay>, today: LocalDate, modifier: Modifier = Modifier, p
                 drawText(text, topLeft = Offset(middle(day).toPx() - text.size.width / 2f, (GROUND + 18.dp).toPx() - text.size.height / 2f))
             }
         }
-        if (at != null) Image(AutoPicture, null, Modifier.offset(at, GROUND + 3.dp).size(52.dp, 38.6.dp))
+        if (at != null) Image(familyAuto(others), null, Modifier.offset(at, GROUND + 3.dp).size(52.dp, 38.6.dp))
     }
 }
 
@@ -86,7 +88,7 @@ private fun DrawScope.building(day: CityDay, left: Float, step: Float, colors: M
         val y = top + 4.dp.toPx() + window / 2 * row
         if (y >= ground - 7.dp.toPx()) return
         drawRect(
-            if (window < day.expenses) colors.lit else colors.window,
+            day.people.getOrNull(window)?.let(colors::person) ?: colors.window,
             Offset(left + (if (window % 2 == 0) 2.2f else 6.5f) * part, y), Size(3.3f * part, 4.8.dp.toPx()),
         )
         window++

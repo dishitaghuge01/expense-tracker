@@ -3,7 +3,7 @@ package dev.expensetracker.prototype
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -112,8 +113,8 @@ fun FamilySection(signIn: FamilySignIn, openFamily: () -> Unit) = Column(
         LineButton("Sign in with Google", enabled = !signIn.busy, onClick = signIn::signIn)
     } else {
         Text("Signed in as ${who.email ?: "a Google account"}", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LineButton("Open family", onClick = openFamily)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            LineButton(if (rememberFamilyActive()) "Family members" else "Start or join a family", onClick = openFamily)
             TextButton(onClick = signIn::signOut, enabled = !signIn.busy) { Text("Sign out") }
         }
     }

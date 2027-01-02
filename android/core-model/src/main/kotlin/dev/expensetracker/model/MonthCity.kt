@@ -7,9 +7,14 @@ import kotlin.math.pow
 
 /**
  * One day of the month as a picture: a building if anything was spent, a tree if not, and a street lamp if the day is
- * still to come. Today without spending is a lamp too, because it is not over.
+ * still to come. Today without spending is a lamp too, because it is not over. [people] has one number for each expense.
  */
-data class CityDay(val date: LocalDate, val spentPaise: Long, val expenses: Int, val open: Boolean)
+data class CityDay(val date: LocalDate, val spentPaise: Long, val people: List<Int>, val open: Boolean) {
+    val expenses: Int get() = people.size
+}
+
+/** One expense for the picture. [person] says whose it is: 0 is you. */
+data class CityExpense(val date: LocalDate, val paise: Long, val person: Int = 0)
 
 /** The month as a street, one building a day. Sizes are in dp. */
 object MonthCity {
@@ -17,11 +22,12 @@ object MonthCity {
     const val WINDOW_ROW = 7.5f
 
     /** [spending] holds each expense, without refunds: a refund does not undo that the day had an expense. */
-    fun days(month: YearMonth, spending: List<Pair<LocalDate, Long>>, today: LocalDate): List<CityDay> {
-        val byDay = spending.groupBy({ it.first }, { it.second })
+    fun days(month: YearMonth, spending: List<CityExpense>, today: LocalDate): List<CityDay> {
+        val byDay = spending.groupBy { it.date }
         return (1..month.lengthOfMonth()).map { month.atDay(it) }.map { date ->
             val spent = byDay[date].orEmpty()
-            CityDay(date, Inr.sumPaise(spent), spent.size, date >= today)
+            // One person's windows are next to each other.
+            CityDay(date, Inr.sumPaise(spent.map { it.paise }), spent.map { it.person }.sorted(), date >= today)
         }
     }
 

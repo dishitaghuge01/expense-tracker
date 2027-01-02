@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -173,6 +174,12 @@ private fun HomeScreen(
     val month = YearMonth.parse(shownMonth)
     // The home page reports it if saved expenses cannot be opened.
     val repeating = latest(Unit, {}) { store.observeRepeating() }.orEmpty()
+    val syncing = LocalContext.current.family
+    // Null until it is known, so coming back to the family's side does not show your own for a moment.
+    val sharing = if (syncing == null) false else latest(Unit, {}) { syncing.observeActive() }
+    var familyShown by rememberSaveable { mutableStateOf(false) }
+    // Another family later starts on your own side again.
+    LaunchedEffect(sharing) { if (sharing == false) familyShown = false }
     // The page on top is last. Each keeps its own place, so coming back lands where you left it.
     var open by rememberSaveable { mutableStateOf(listOf(Page.HOME)) }
     val places = rememberSaveableStateHolder()
@@ -185,10 +192,10 @@ private fun HomeScreen(
     places.SaveableStateProvider(page) {
         when (page) {
             Page.SEARCH -> SearchPage(::leave)
-            Page.FAMILY -> LocalContext.current.family?.let { FamilyPage(it, ::leave) }
+            Page.FAMILY -> syncing?.let { FamilyPage(it, ::leave) }
             Page.WEEK -> WeekPage(repeating.count { it.isDue(today) }, ::leave)
             Page.SETTINGS -> SettingsPage(month, repeating, backup, export, onLimitSet, offerTile, ::leave, switches) { family { show(Page.FAMILY) } }
-            Page.HOME -> HomePage(month, repeating, backup.due(today), { shownMonth = it.toString() }, ::show, openQuickAdd)
+            Page.HOME -> HomePage(month, repeating, backup.due(today), syncing, sharing ?: familyShown, familyShown, { familyShown = it }, { shownMonth = it.toString() }, ::show, openQuickAdd)
         }
     }
 }

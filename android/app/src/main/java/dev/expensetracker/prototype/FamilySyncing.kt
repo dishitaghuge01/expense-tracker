@@ -59,6 +59,9 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     /** Why the last try failed. */
     var problem by mutableStateOf<String?>(null)
         private set
+    /** The last try did not reach the server at all. */
+    var offline by mutableStateOf(false)
+        private set
     /**
      * Something that happened to the family and stays until it is dismissed. Kept on the phone, because the background
      * job may be the one to find out, and the app is often closed again before anyone looks.
@@ -155,6 +158,7 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
             throw failure
         } catch (failure: Exception) {
             problem = familyProblem(failure)
+            offline = failure is IOException
             failure is FamilyException && !failure.retryable
         } finally {
             running = false

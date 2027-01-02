@@ -44,6 +44,29 @@ class FamilyViewTest {
         assertFalse(december.owner)
     }
 
+    @Test fun `each person's total is their own and together they make the family's`() {
+        val meera = FamilyMemberEntity(UUID.randomUUID(), "Meera", "member")
+        val shoes = sent(ravi, 100_000)
+        val all = listOf(shoes, sent(ravi, 30_000, refundOf = shoes.id), sent(asha, 50_000, day = 6), sent(asha, 9_000, month = 11))
+        val seen = Family.view(home, listOf(ravi, meera, asha), listOf(food), all, listOf(change(UUID.randomUUID(), 200)), december)
+        assertEquals(listOf("Asha" to 50_200L, "Meera" to 0L, "Ravi" to 70_000L), seen.people.map { it.name to it.netPaise })
+        assertEquals(seen.netPaise, seen.people.sumOf { it.netPaise })
+        assertEquals(listOf(december, YearMonth.of(2026, 11)), seen.months)
+    }
+
+    @Test fun `you are always number 0 and everyone else keeps one number`() {
+        val meera = FamilyMemberEntity(UUID.randomUUID(), "Meera", "member")
+        fun numbers(members: List<FamilyMemberEntity>) =
+            Family.view(home, members, listOf(food), listOf(sent(ravi, 500)), emptyList(), december).let { seen ->
+                assertEquals(seen.members.single { it.name.startsWith("Ravi") }.number, seen.entries.single().number)
+                seen.members.associate { it.id to it.number }
+            }
+        val before = numbers(listOf(ravi, asha, meera))
+        assertEquals(0, before[asha.id])
+        assertEquals(setOf(0, 1, 2), before.values.toSet())
+        assertEquals(before, numbers(listOf(meera, ravi.copy(alias = "Ravindra"), asha)))
+    }
+
     @Test fun `my unsent changes show at once and say so`() {
         val corrected = sent(asha, 50_000)
         val gone = sent(asha, 7_000)
@@ -68,6 +91,7 @@ class FamilyViewTest {
     @Test fun `someone whose name has not arrived is still counted`() {
         val seen = Family.view(home, emptyList(), emptyList(), listOf(sent(ravi, 500)), emptyList(), december)
         assertEquals("Someone" to 500L, seen.entries.single().payer to seen.netPaise)
+        assertEquals(listOf(PersonTotal("Someone", null, 500)), seen.people)
     }
 
     @Test fun `names are tidied and must fit`() {

@@ -1,24 +1,25 @@
 package dev.expensetracker.prototype
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,14 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import dev.expensetracker.model.Inr
 import dev.expensetracker.model.ReportingDates
 import dev.expensetracker.prototype.data.ledger.ExpenseEntry
 import dev.expensetracker.prototype.data.ledger.Family
-import dev.expensetracker.prototype.data.ledger.FamilyEntry
 import dev.expensetracker.prototype.data.ledger.FamilyMember
 import dev.expensetracker.prototype.data.ledger.FamilyView
 import java.time.Instant
@@ -49,12 +50,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private val moment = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH).withZone(ReportingDates.zone)
+private val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).withZone(ReportingDates.zone)
+
+/** Only the time if it was today. */
+internal fun timeLabel(at: Instant, today: LocalDate): String = (if (at.atZone(ReportingDates.zone).toLocalDate() == today) clock else moment).format(at)
 
 /** One request at a time from this page, and what came of it. */
-private class Requests(private val scope: CoroutineScope) {
+internal class Requests(private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
+
+    /** Says what is missing instead of a button that does nothing. */
+    fun startIf(ready: Boolean, missing: String, work: suspend () -> Unit) = if (ready) start(work) else problem = missing
 
     fun start(work: suspend () -> Unit) {
         if (busy) return
@@ -74,41 +82,30 @@ private class Requests(private val scope: CoroutineScope) {
     }
 }
 
-/** Plain on purpose: the design step comes later. */
+/** Who is in the family, or how to start and join one. What they spent is on the home screen. */
 @Composable
 fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
     val today = LocalContext.current.expenses.today()
     val scope = rememberCoroutineScope()
     val requests = remember { Requests(scope) }
     var opening by remember { mutableStateOf<String?>(null) }
-    var shown by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
-    val month = YearMonth.parse(shown)
     // Null until it is known. Signed out is not the same as being in no family.
     val signedIn: Boolean? = latest(Unit, { opening = it }) { syncing.account.observePerson().map { it != null } }
     val belongs: Boolean? = latest(Unit, { opening = it }) { syncing.observeActive() }
-    val view: FamilyView? = latest(month, { opening = it }) { syncing.family.observe(month) }
-    var open by remember { mutableStateOf<FamilyEntry?>(null) }
+    val view: FamilyView? = latest(Unit, { opening = it }) { syncing.family.observe(YearMonth.from(today)) }
     var removing by remember { mutableStateOf<FamilyMember?>(null) }
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { syncing.appOpened() }
 
     ListPage(view?.takeIf { belongs == true }?.name ?: "Family", back) {
         item(key = "state") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                syncing.news?.let {
-                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    TextButton(onClick = syncing::dismissNews) { Text("OK") }
+            Column {
+                syncing.news?.let { News(it, syncing::dismissNews) }
+                // The start page says it next to its buttons.
+                (requests.problem.takeIf { belongs == true } ?: opening)?.let {
+                    Text(it, Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Meter.colors.bad)
                 }
-                (requests.problem ?: opening ?: syncing.problem)?.let {
-                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (syncing.running) "Updating…" else syncing.lastSynced?.let { "Updated ${updated(it)}" } ?: "Not updated yet",
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = syncing::refresh, enabled = !syncing.running) { Text("Refresh") }
-                }
+                if (signedIn == true) SyncTrouble(syncing, waiting = 0)
             }
         }
         if (signedIn == false) {
@@ -118,47 +115,30 @@ fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
             item(key = "start") { StartFamily(syncing, requests) }
         }
         if (belongs == true && view != null) {
-            item(key = "month") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { shown = month.minusMonths(1).toString() }) { Text("Earlier") }
-                    TextButton(enabled = month < YearMonth.from(today), onClick = { shown = month.plusMonths(1).toString() }) { Text("Later") }
-                }
-                Text(monthFormat.format(month), style = MaterialTheme.typography.titleMedium)
-                Text(Inr.formatPaise(view.netPaise), style = MaterialTheme.typography.headlineLarge)
-                Text("Everything the family shared this month.", style = MaterialTheme.typography.bodySmall)
-                if (view.waiting > 0) Text("${view.waiting} of your changes ${if (view.waiting == 1) "is" else "are"} waiting to be sent.")
-                view.refused.forEach {
-                    val what = it.amountPaise?.let { paise -> listOfNotNull(Inr.formatPaise(paise), it.note).joinToString(" · ") } ?: "A change"
-                    Text("$what was not shared: ${refusalReason(it.code)}", color = MaterialTheme.colorScheme.error)
-                }
-            }
-            section("Shared expenses")
-            if (view.entries.isEmpty()) item(key = "none") { Text("Nothing shared for this month yet.") }
-            items(view.entries, key = { it.id.toString() }) { FamilyEntryRow(it, today) { open = it } }
-            section("Members")
             items(view.members, key = { "member-${it.id}" }) { member ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (member.me) "${member.name} (you)" else member.name)
-                        if (member.owner) Text("Started this family", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (view.owner && !member.me) TextButton(onClick = { removing = member }) { Text("Remove") }
-                }
+                MemberRow(member, if (view.owner && !member.me) ({ removing = member }) else null)
             }
-            if (view.owner) item(key = "invite") { Invite(syncing, requests, view.members.map { it.id.toString() }) }
+            item(key = "where") { Small("What you all share is under Family on the home screen.") }
+            if (view.owner) {
+                item(key = "invite") { Invite(syncing, requests, view.members.map { it.id.toString() }, today) }
+            }
             item(key = "leave") {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                TextButton(onClick = { leaving = true }) { Text("Leave this family") }
+                Part("Leave this family") {
+                    val stuck = view.owner && view.members.size > 1
+                    Text(
+                        when {
+                            stuck -> "You started this family, so you can only leave after everyone else has."
+                            view.members.size == 1 -> "You're the only one in it, so leaving deletes the family."
+                            else -> "What you shared is taken back. Your own list on this phone stays as it is."
+                        },
+                        Modifier.padding(vertical = 8.dp),
+                    )
+                    if (!stuck) LineButton("Leave", enabled = !requests.busy) { leaving = true }
+                }
             }
         }
     }
 
-    open?.let { entry ->
-        FamilyEntryDialog(entry, today, close = { open = null }) {
-            open = null
-            requests.start { syncing.family.takeBack(entry) }
-        }
-    }
     removing?.let { member ->
         Confirm(
             "Remove ${member.name}?", "${member.name}'s shared expenses leave the family's list, and the totals change.", "Remove",
@@ -184,7 +164,53 @@ fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
     }
 }
 
-private fun updated(at: Instant) = moment.format(at)
+@Composable
+private fun Small(text: String) = Text(
+    text, Modifier.padding(vertical = 8.dp), color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium,
+)
+
+@Composable
+private fun MemberRow(member: FamilyMember, remove: (() -> Unit)?) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 52.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Pane(member.number)
+    Column(Modifier.weight(1f)) {
+        Text(if (member.me) "${member.name} (you)" else member.name)
+        if (member.owner) Text("Started this family", color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+    }
+    remove?.let { LineButton("Remove", Modifier.semantics { contentDescription = "Remove ${member.name}" }, onClick = it) }
+}
+
+/** Something that happened to the family, until it is dismissed. */
+@Composable
+internal fun News(text: String, dismiss: () -> Unit) = NoticeCard(text, null, "OK", onClick = dismiss)
+
+/** Says why the last try failed, and how many of your changes still have to go. Nothing while all is well. */
+@Composable
+internal fun SyncTrouble(syncing: FamilySyncing, waiting: Int) {
+    val problem = syncing.problem ?: return
+    val changes = if (waiting == 1) "1 change" else "$waiting changes"
+    val detail = when {
+        waiting == 0 -> if (syncing.offline) "It tries again by itself once you're online." else null
+        syncing.offline -> "$changes will go once you're online"
+        else -> "$changes not sent yet"
+    }
+    NoticeCard(if (syncing.offline) "No connection" else problem, detail, if (syncing.running) "Trying…" else "Try again", !syncing.running, syncing::refresh)
+}
+
+@Composable
+private fun NoticeCard(title: String, detail: String?, action: String, enabled: Boolean = true, onClick: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(title)
+            detail?.let { Text(it, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
+        }
+        LineButton(action, enabled = enabled, onClick = onClick)
+    }
+    HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
+}
 
 @Composable
 private fun StartFamily(syncing: FamilySyncing, requests: Requests) {
@@ -200,106 +226,70 @@ private fun StartFamily(syncing: FamilySyncing, requests: Requests) {
             // Only saves typing. The page already says when there is no connection.
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("You're not in a family yet. Start one, or join with a code from someone who did.")
-        Text(
-            "The family sees your name and only the expenses you share: amount, date, category, note and who it was for.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedTextField(
-            value = myName, onValueChange = { myName = it.take(Family.MAX_NAME) }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text("Your name in the family") },
-        )
-        HorizontalDivider()
-        OutlinedTextField(
-            value = familyName, onValueChange = { familyName = it.take(Family.MAX_FAMILY_NAME) }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text("Family name") },
-        )
-        Button(
-            onClick = { requests.start { syncing.act { create(myName, familyName) } } },
-            enabled = !requests.busy && myName.isNotBlank() && familyName.isNotBlank(),
-        ) { Text("Start a family") }
-        HorizontalDivider()
-        OutlinedTextField(
-            value = code, onValueChange = { code = it.take(40) }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text("Code") },
-        )
-        Button(
-            onClick = { requests.start { syncing.act { join(myName, code) } } },
-            enabled = !requests.busy && myName.isNotBlank() && code.isNotBlank(),
-        ) { Text("Join a family") }
-        if (requests.busy) Text("One moment…")
-    }
-}
-
-@Composable
-private fun Invite(syncing: FamilySyncing, requests: Requests, members: List<String>) {
-    val context = LocalContext.current
-    var code by rememberSaveable { mutableStateOf<String?>(null) }
-    var until by rememberSaveable { mutableStateOf("") }
-    var membersThen by rememberSaveable { mutableStateOf(members) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Anyone new means the code is used up. In another family even your own member ID is new.
-        val made = code?.takeIf { membersThen.containsAll(members) }
-        if (made != null) {
-            Text(made, style = MaterialTheme.typography.titleLarge)
-            Text("Works once, until $until. It isn't shown again after you leave this page.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
-                val text = "Join our family in ${context.getString(R.string.app_name)} with this code: $made. It works once, until $until."
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-            }) { Text("Send the code") }
-        }
-        TextButton(
-            onClick = {
-                requests.start {
-                    val invite = syncing.family.invite()
-                    until = moment.format(invite.expiresAt)
-                    membersThen = members
-                    code = invite.code
+    val names = KeyboardOptions(KeyboardCapitalization.Words)
+    Column {
+        Text("Share the spending you choose with the people you live with. Everything else stays on this phone.", Modifier.padding(vertical = 4.dp))
+        Field("Your name in the family", myName, keys = names) { myName = it.take(Family.MAX_NAME) }
+        Part("Start a family") {
+            Field("Family name", familyName, "For example, Our home", names) { familyName = it.take(Family.MAX_FAMILY_NAME) }
+            MainButton("Start a family", enabled = !requests.busy) {
+                requests.startIf(myName.isNotBlank() && familyName.isNotBlank(), "Enter your name and a name for the family first.") {
+                    syncing.act { create(myName, familyName) }
                 }
-            },
-            enabled = !requests.busy,
-        ) { Text(if (made == null) "Invite someone" else "Make another code") }
-    }
-}
-
-@Composable
-private fun FamilyEntryRow(entry: FamilyEntry, today: LocalDate, open: () -> Unit) {
-    val name = entry.note ?: entry.categoryName ?: "Uncategorised"
-    AmountRow(
-        if (entry.refundOf == null) name else "Refund: $name",
-        listOfNotNull(
-            if (entry.mine) "You" else entry.payer, entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" },
-            dayLabel(entry.date, today), "not sent yet".takeIf { entry.waiting },
-        ).joinToString(" · "),
-        entry.effectPaise, Modifier.clickable(onClickLabel = "Open", onClick = open),
-    )
-}
-
-@Composable
-private fun FamilyEntryDialog(entry: FamilyEntry, today: LocalDate, close: () -> Unit, takeBack: () -> Unit) = AlertDialog(
-    onDismissRequest = close,
-    title = { Text((if (entry.refundOf == null) "" else "Refund of ") + Inr.formatPaise(entry.amountPaise)) },
-    text = {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Paid by ${if (entry.mine) "you" else entry.payer}")
-            entry.note?.let { Text(it) }
-            entry.categoryName?.let { Text(it) }
-            entry.forWhom?.let { Text("For $it") }
-            Text(dayLabel(entry.date, today))
-            if (entry.mine) {
-                Text(
-                    if (entry.refundOf == null) "To correct it, change it in your own list." else "It follows its expense.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
-    },
-    confirmButton = { TextButton(onClick = close) { Text("Close") } },
-    dismissButton = {
-        if (entry.mine && entry.refundOf == null) TextButton(onClick = takeBack) { Text("Stop sharing") }
-    },
-)
+        Spacer(Modifier.height(8.dp))
+        Part("Join with a code") {
+            Field("Code", code, "From someone in the family", KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false)) { code = it.take(40) }
+            LineButton("Join", Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !requests.busy) {
+                requests.startIf(myName.isNotBlank() && code.isNotBlank(), "Enter your name and the code first.") { syncing.act { join(myName, code) } }
+            }
+        }
+        // Next to the buttons too: the top of the page may be out of sight behind the keyboard.
+        (requests.problem ?: "One moment…".takeIf { requests.busy })?.let {
+            Text(it, Modifier.padding(top = 12.dp), color = if (requests.busy) Meter.colors.ink2 else Meter.colors.bad)
+        }
+        Spacer(Modifier.height(4.dp))
+        Small("The family sees your name and only the expenses you share: amount, date, category, note and who it was for.")
+    }
+}
+
+@Composable
+private fun Invite(syncing: FamilySyncing, requests: Requests, members: List<String>, today: LocalDate) = Part("Invite someone") {
+    val context = LocalContext.current
+    var code by rememberSaveable { mutableStateOf<String?>(null) }
+    var endsAt by rememberSaveable { mutableLongStateOf(0) }
+    var membersThen by rememberSaveable { mutableStateOf(members) }
+    if (members.size >= Family.MAX_PEOPLE) {
+        Text("A family can have five people, and this one is full.", Modifier.padding(vertical = 8.dp))
+        return@Part
+    }
+    // Anyone new means the code is used up. In another family even your own member ID is new.
+    val made = code?.takeIf { membersThen.containsAll(members) }
+    val until = Instant.ofEpochMilli(endsAt)
+    val make = {
+        requests.start {
+            val invite = syncing.family.invite()
+            endsAt = invite.expiresAt.toEpochMilli()
+            membersThen = members
+            code = invite.code
+        }
+    }
+    if (made == null) {
+        Text("They install this app, sign in and enter a code you send them.", Modifier.padding(vertical = 8.dp))
+        LineButton(if (requests.busy) "One moment…" else "Make a code", Modifier.fillMaxWidth().heightIn(min = 54.dp), !requests.busy) { make() }
+    } else {
+        CodeBox(made, Modifier.padding(top = 8.dp))
+        val day = until.atZone(ReportingDates.zone).toLocalDate()
+        val end = if (day == today.plusDays(1)) "tomorrow at ${clock.format(until)}" else if (day == today) "today at ${clock.format(until)}" else moment.format(until)
+        Small("Works once, until $end. It isn't shown again after you leave this page.")
+        MainButton("Send the code") {
+            val text = "Join our family in ${context.getString(R.string.app_name)} with this code: $made. It works once, until ${moment.format(until)}."
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+        }
+        TextButton(onClick = { make() }, enabled = !requests.busy) { Text("Make another code") }
+    }
+}
 
 @Composable
 private fun Confirm(title: String, text: String, action: String, close: () -> Unit, confirmed: () -> Unit) = AlertDialog(

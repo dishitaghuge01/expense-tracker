@@ -1,5 +1,6 @@
 package dev.expensetracker.prototype
 
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,11 +30,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -60,6 +68,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -77,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.expensetracker.model.AmountInput
 import dev.expensetracker.model.Inr
+import kotlinx.coroutines.flow.map
 
 /** The look the owner chose: a meter, a city and an auto. The pictures are in design/mockups. */
 @Immutable
@@ -91,6 +101,9 @@ data class MeterColors(
     val digit = Color.White
     val idle = Color(0xFF7B878C)
     val lit = Color(0xFFFFD23F)
+    /** You first, then the others. They also differ in lightness, and a name is always next to them. */
+    private val people = listOf(lit, Color(0xFFFFA182), Color(0xFF7FE3C4), Color(0xFFC4A6FF), Color.White)
+    fun person(number: Int?) = people.getOrElse(number ?: -1) { idle }
 }
 
 private val Light = MeterColors(
@@ -123,6 +136,7 @@ internal val Anek = anek(100f)
 /** For buttons, where long names have to fit. */
 private val AnekSnug = anek(88f)
 private val AnekNarrow = anek(75f)
+internal val AmountStyle = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp)
 
 @Composable
 fun MeterTheme(content: @Composable () -> Unit) {
@@ -244,17 +258,89 @@ fun SwitchBox(on: Boolean) = Box(
     if (on) Alignment.CenterEnd else Alignment.CenterStart,
 ) { Box(Modifier.size(20.dp, 22.dp).background(if (on) Meter.colors.accent else Meter.colors.idle, RoundedCornerShape(4.dp))) }
 
+/** One of the two views of the home screen, next to the month. */
+@Composable
+fun Tabs(names: List<String>, chosen: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) = Row(
+    modifier.clip(RoundedCornerShape(8.dp)).background(Meter.colors.box).padding(3.dp).selectableGroup(),
+) {
+    names.forEachIndexed { at, name ->
+        val on = at == chosen
+        Box(
+            Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Meter.colors.accent else Color.Transparent)
+                .selectable(on, role = Role.Tab) { choose(at) }.padding(horizontal = 12.dp, vertical = 6.dp),
+            Alignment.Center,
+        ) {
+            Text(
+                name, color = if (on) Meter.colors.onAccent else Meter.colors.digit, maxLines = 1, softWrap = false,
+                style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp),
+            )
+        }
+    }
+}
+
+/** A window of the city in someone's colour. Their name is always written next to it. */
+@Composable
+fun Pane(person: Int?) = Box(
+    Modifier.size(20.dp, 26.dp).background(Meter.colors.building, RoundedCornerShape(5.dp)).padding(3.dp)
+        .background(Meter.colors.person(person), RoundedCornerShape(2.dp)),
+)
+
+/** A family's invite code on the wheels of the meter, four letters each. */
+@Composable
+fun CodeBox(code: String, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().background(Meter.colors.box, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+        .clearAndSetSemantics { contentDescription = "Code: " + code.filter { it != '-' }.toList().joinToString(" ") },
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    val seam = Color.Black.copy(alpha = 0.35f)
+    code.split('-').forEach { part ->
+        Box(
+            Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(4.dp)).background(Meter.colors.wheel).drawWithContent {
+                drawContent()
+                drawRect(seam, Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx()))
+            },
+            Alignment.Center,
+        ) { Digits(part, 32.dp, Meter.colors.digit, AnekNarrow) }
+    }
+}
+
+/** A text box with its name above it. */
+@Composable
+fun Field(name: String, value: String, hint: String = "", keys: KeyboardOptions = KeyboardOptions.Default, set: (String) -> Unit) = Column(
+    Modifier.padding(vertical = 8.dp),
+) {
+    Text(name, Modifier.clearAndSetSemantics {}, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium)
+    TextField(
+        value, set, Modifier.fillMaxWidth().semantics { contentDescription = name },
+        textStyle = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
+        placeholder = { if (hint.isNotEmpty()) Text(hint) }, singleLine = true, shape = RoundedCornerShape(6.dp), keyboardOptions = keys,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Meter.colors.key, unfocusedContainerColor = Meter.colors.key,
+            focusedIndicatorColor = Meter.colors.ink, unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+/** A black line and a heading: the next part of a page. */
+@Composable
+fun Part(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
+    Text(title, Modifier.padding(top = 14.dp).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
+    content()
+}
+
 /** One line of any list: a name, what is worth knowing about it, and an amount. */
 @Composable
-fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier) = Row(
+fun AmountRow(title: String, detail: String?, paise: Long, modifier: Modifier = Modifier, mark: (@Composable () -> Unit)? = null) = Row(
     modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
+    mark?.invoke()
     Column(Modifier.weight(1f)) {
         Text(title)
         detail?.let { Text(it, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
     }
-    Text(Inr.formatPaise(paise), style = TextStyle(fontFamily = AnekSnug, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp))
+    Text(Inr.formatPaise(paise), style = AmountStyle)
 }
 
 /** A quiet button with an outline, for everything that is not the main action. */
@@ -322,13 +408,21 @@ private fun outline(width: Int, height: Int, stroke: Float, path: String) =
         ).build()
 
 val DownIcon = outline(20, 20, 2.2f, "M5 8l5 5l5 -5")
+val BackIcon = outline(24, 24, 2.2f, "M19 12H5M12 19L5 12L12 5")
+val ReloadIcon = outline(20, 20, 2f, "M16.5 10a6.5 6.5 0 1 1 -2 -4.7M15 2v4h-4")
 val MoreIcon = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
     .addPath(addPathNodes("M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM10 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"), fill = SolidColor(Color.Black))
     .build()
 private val BackspaceIcon = outline(28, 24, 2f, "M9 4h15v16H9L3 12ZM13 9l6 6m0 -6l-6 6")
 
+internal val AutoPicture = auto(0)
+private val WithOne = auto(1)
+private val WithTwo = auto(2)
+/** The family rides along, as far as there is room. */
+internal fun familyAuto(others: Int) = if (others <= 0) AutoPicture else if (others == 1) WithOne else WithTwo
+
 /** Drawn the same in light and dark. */
-internal val AutoPicture = ImageVector.Builder(defaultWidth = 62.dp, defaultHeight = 46.dp, viewportWidth = 62f, viewportHeight = 46f).apply {
+private fun auto(riders: Int) = ImageVector.Builder(defaultWidth = 62.dp, defaultHeight = 46.dp, viewportWidth = 62f, viewportHeight = 46f).apply {
     fun part(color: Long, path: String) = addPath(addPathNodes(path), fill = SolidColor(Color(color)))
     fun wheel(x: Int) {
         part(0xFF14181A, "M${x - 7} 39a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z")
@@ -336,6 +430,8 @@ internal val AutoPicture = ImageVector.Builder(defaultWidth = 62.dp, defaultHeig
     }
     part(0xFFFFC61A, "M6 24V11C6 5 9 3 15 3h20c5 0 8 2 11 8l6 13Z")
     part(0xFF14181A, "M12 24V12c0 -2 1 -3 3 -3h11v15Z")
+    if (riders > 0) part(0xFFFFA182, "M13.7 15a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0ZM12 24c0 -7 9 -7 9 0Z")
+    if (riders > 1) part(0xFF7FE3C4, "M20.2 15a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0ZM19 24c0 -7 8 -7 8 0Z")
     part(0xFFDCE9F0, "M30 9h5c3 0 5 1 7 5l4 8H30Z")
     part(0xFF1F6B45, "M3 24h52l4 9c1 3 0 5 -3 5H7c-3 0 -5 -2 -5 -5Z")
     part(0xFFFFF3C4, "M56 27l3 4h-4Z")

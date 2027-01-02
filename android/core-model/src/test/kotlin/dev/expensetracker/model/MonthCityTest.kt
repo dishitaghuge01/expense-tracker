@@ -9,7 +9,7 @@ import org.junit.Test
 class MonthCityTest {
     private val month = YearMonth.of(2026, 12)
     private fun day(number: Int) = month.atDay(number)
-    private fun built(paise: Long, expenses: Int = 1) = CityDay(day(1), paise, expenses, false)
+    private fun built(paise: Long, expenses: Int = 1) = CityDay(day(1), paise, List(expenses) { 0 }, false)
 
     @Test fun `every day of the month has a place`() {
         assertEquals(31, MonthCity.days(month, emptyList(), day(5)).size)
@@ -17,14 +17,21 @@ class MonthCityTest {
     }
 
     @Test fun `expenses of a day are added up and counted`() {
-        val days = MonthCity.days(month, listOf(day(3) to 10_000L, day(3) to 2_550L, day(4) to 100L), day(5))
-        assertEquals(CityDay(day(3), 12_550, 2, false), days[2])
+        val days = MonthCity.days(month, listOf(CityExpense(day(3), 10_000L), CityExpense(day(3), 2_550L), CityExpense(day(4), 100L)), day(5))
+        assertEquals(CityDay(day(3), 12_550, listOf(0, 0), false), days[2])
         assertEquals(1, days[3].expenses)
         assertEquals(0, days[0].expenses)
     }
 
+    @Test fun `each window belongs to a person, and theirs are together`() {
+        val spending = listOf(CityExpense(day(3), 100, 2), CityExpense(day(3), 200), CityExpense(day(3), 300, 2), CityExpense(day(3), 400, 1))
+        val built = MonthCity.days(month, spending, day(5))[2]
+        assertEquals(listOf(0, 1, 2, 2), built.people)
+        assertEquals(1_000, built.spentPaise)
+    }
+
     @Test fun `today and later are still open`() {
-        val days = MonthCity.days(month, listOf(day(5) to 100L), day(5))
+        val days = MonthCity.days(month, listOf(CityExpense(day(5), 100L)), day(5))
         assertEquals(listOf(false, true, true), days.slice(3..5).map { it.open })
         assertTrue("a past month has no open days", MonthCity.days(month, emptyList(), LocalDate.of(2027, 1, 2)).none { it.open })
     }
@@ -44,8 +51,8 @@ class MonthCityTest {
 
     @Test fun `the picture is described in words`() {
         assertEquals("No expenses on any day.", MonthCity.describe(MonthCity.days(month, emptyList(), day(5))))
-        val spending = listOf(day(1) to 1_248_600L, day(2) to 31_250L)
+        val spending = listOf(CityExpense(day(1), 1_248_600L), CityExpense(day(2), 31_250L))
         assertEquals("Expenses on 2 days. Most on the 1st, ₹12,486.", MonthCity.describe(MonthCity.days(month, spending, day(5))))
-        assertEquals("Expenses on 1 day. Most on the 12th, ₹0.50.", MonthCity.describe(MonthCity.days(month, listOf(day(12) to 50L), day(5))))
+        assertEquals("Expenses on 1 day. Most on the 12th, ₹0.50.", MonthCity.describe(MonthCity.days(month, listOf(CityExpense(day(12), 50L)), day(5))))
     }
 }
