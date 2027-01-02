@@ -3,12 +3,15 @@ package dev.expensetracker.prototype
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -18,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,11 +43,13 @@ import dev.expensetracker.prototype.data.ledger.ExpenseEntry
 import dev.expensetracker.prototype.data.ledger.Family
 import dev.expensetracker.prototype.data.ledger.FamilyMember
 import dev.expensetracker.prototype.data.ledger.FamilyView
+import dev.expensetracker.prototype.data.ledger.Refusal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
@@ -84,7 +90,7 @@ internal class Requests(private val scope: CoroutineScope) {
 
 /** Who is in the family, or how to start and join one. What they spent is on the home screen. */
 @Composable
-fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
+fun FamilyPage(syncing: FamilySyncing, back: () -> Unit, signIn: @Composable () -> Unit) {
     val today = LocalContext.current.expenses.today()
     val scope = rememberCoroutineScope()
     val requests = remember { Requests(scope) }
@@ -109,7 +115,10 @@ fun FamilyPage(syncing: FamilySyncing, back: () -> Unit) {
             }
         }
         if (signedIn == false) {
-            item(key = "signed-out") { Text("You're signed out. Sign in with Google in Settings to see your family.") }
+            item(key = "signed-out") {
+                Text("You're signed out. Sign in to see your family's expenses and share yours.", Modifier.padding(top = 8.dp))
+                signIn()
+            }
         }
         if (signedIn == true && belongs == false) {
             item(key = "start") { StartFamily(syncing, requests) }
@@ -185,6 +194,11 @@ private fun MemberRow(member: FamilyMember, remove: (() -> Unit)?) = Row(
 @Composable
 internal fun News(text: String, dismiss: () -> Unit) = NoticeCard(text, null, "OK", onClick = dismiss)
 
+/** Otherwise the family's side would be gone without a word. */
+@Composable
+internal fun SignInEnded(dismiss: () -> Unit, signIn: () -> Unit) =
+    NoticeCard("You've been signed out of family sharing", "Nothing is shared until you sign in again.", "Sign in", other = "Not now" to dismiss, onClick = signIn)
+
 /** Says why the last try failed, and how many of your changes still have to go. Nothing while all is well. */
 @Composable
 internal fun SyncTrouble(syncing: FamilySyncing, waiting: Int) {
@@ -195,19 +209,27 @@ internal fun SyncTrouble(syncing: FamilySyncing, waiting: Int) {
         syncing.offline -> "$changes will go once you're online"
         else -> "$changes not sent yet"
     }
-    NoticeCard(if (syncing.offline) "No connection" else problem, detail, if (syncing.running) "Trying…" else "Try again", !syncing.running, syncing::refresh)
+    NoticeCard(if (syncing.offline) "No connection" else problem, detail, if (syncing.running) "Trying…" else "Try again", !syncing.running, onClick = syncing::refresh)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoticeCard(title: String, detail: String?, action: String, enabled: Boolean = true, onClick: () -> Unit) = Column(Modifier.fillMaxWidth()) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+private fun NoticeCard(
+    title: String, detail: String?, action: String, enabled: Boolean = true, other: Pair<String, () -> Unit>? = null, onClick: () -> Unit,
+) = Column(Modifier.fillMaxWidth()) {
+    // With large text the buttons move below the words.
+    FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.weight(1f).widthIn(min = 130.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(title)
             detail?.let { Text(it, color = Meter.colors.ink2, style = MaterialTheme.typography.bodyMedium) }
         }
-        LineButton(action, enabled = enabled, onClick = onClick)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            other?.let { (name, act) -> LineButton(name, onClick = act) }
+            LineButton(action, enabled = enabled, onClick = onClick)
+        }
     }
     HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
 }
@@ -299,6 +321,9 @@ private fun Confirm(title: String, text: String, action: String, close: () -> Un
     confirmButton = { TextButton(onClick = { close(); confirmed() }) { Text(action) } },
     dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
 )
+
+/** What the server refused, for every list that shows your own expenses. */
+val LocalRefusals = compositionLocalOf<Map<UUID, Refusal>> { emptyMap() }
 
 /** True while this person is signed in and in a family. */
 @Composable

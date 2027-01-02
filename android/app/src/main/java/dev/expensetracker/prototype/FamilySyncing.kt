@@ -69,6 +69,26 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     var news by mutableStateOf(if (notes.getBoolean(LOST, false)) NO_LONGER_IN else null)
         private set
 
+    /** The sign-in stopped working without anyone signing out. Kept on the phone for the same reason as [news]. */
+    var signInEnded by mutableStateOf(notes.getBoolean(ENDED, false))
+        private set
+
+    fun dismissSignInEnded() {
+        notes.edit { remove(ENDED) }
+        signInEnded = false
+    }
+
+    /** [SIGNED_IN] stays until someone signs out themself, so finding nobody signed in while it is set means it ended. */
+    private suspend fun checkSignIn() {
+        if (account.observePerson().first() != null) {
+            dismissSignInEnded()
+            notes.edit { putBoolean(SIGNED_IN, true) }
+        } else if (notes.getBoolean(SIGNED_IN, false)) {
+            notes.edit { remove(SIGNED_IN); putBoolean(ENDED, true) }
+            signInEnded = true
+        }
+    }
+
     /** Signed in and in a family, as far as this phone knows. */
     fun observeActive(): Flow<Boolean> =
         combine(account.observePerson(), family.observeBelongs()) { person, belongs -> person != null && belongs }
@@ -119,6 +139,7 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     }.await()
 
     suspend fun signOut() = scope.async {
+        notes.edit { remove(SIGNED_IN) }
         account.signOut()
         // After a sync that was still running, so what it leaves behind goes too.
         turn.withLock {
@@ -127,6 +148,9 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
             lastSynced = null
             problem = null
             dismissNews()
+            // A sync that was still running may have noted the sign-in again.
+            notes.edit { remove(SIGNED_IN) }
+            dismissSignInEnded()
         }
     }.await()
 
@@ -134,6 +158,7 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     private suspend fun sync(): Boolean = turn.withLock {
         running = true
         try {
+            checkSignIn()
             if (account.observePerson().first() == null) {
                 stopJobs()
                 return@withLock true
@@ -159,6 +184,7 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
         } catch (failure: Exception) {
             problem = familyProblem(failure)
             offline = failure is IOException
+            if (failure is FamilyException) checkSignIn()
             failure is FamilyException && !failure.retryable
         } finally {
             running = false
@@ -199,6 +225,8 @@ class FamilySyncing(private val context: Context, val account: FamilyAccount) {
     internal companion object {
         private const val LAST = "last"
         private const val LOST = "lost"
+        private const val SIGNED_IN = "signed_in"
+        private const val ENDED = "ended"
         // Without the family's name, which stays in the encrypted storage.
         private const val NO_LONGER_IN =
             "You're no longer in the family. Its shared expenses are gone from this phone. Your own list is unchanged."

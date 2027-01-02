@@ -100,7 +100,10 @@ fun HomePage(
     val myList = rememberLazyListState()
     val theirList = rememberLazyListState()
     val list = if (content === mine) myList else theirList
-    val lines = listOfNotNull(family?.news?.let { Line("news") { News(it, family::dismissNews) } }) + content.lines
+    val lines = listOfNotNull(
+        family?.news?.let { Line("news") { News(it, family::dismissNews) } },
+        family?.takeIf { it.signInEnded }?.let { Line("signed-out") { SignInEnded(it::dismissSignInEnded) { open(Page.FAMILY) } } },
+    ) + content.lines
 
     @Composable
     fun Picture(low: Boolean, before: Int) = Column(Modifier.background(Meter.colors.ground)) {

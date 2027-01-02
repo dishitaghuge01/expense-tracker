@@ -37,8 +37,10 @@ data class ExpenseEntry(
     val date: LocalDate, val version: Long, val forWhom: String? = null,
     /** The expense this money came back for. Null for an ordinary expense. */
     val refundOf: UUID? = null,
-    val shared: Boolean = false,
+    /** Its ID in the family's list. Null for an expense that is only yours. */
+    val sharedId: UUID? = null,
 ) {
+    val shared: Boolean get() = sharedId != null
     /** What it does to the total: a refund lowers it. */
     val effectPaise: Long get() = if (refundOf == null) amountPaise else -amountPaise
 }
@@ -451,7 +453,7 @@ class ExpenseStore internal constructor(
 
         private fun entry(row: LocalTransactionEntity, names: Map<UUID, String>) = ExpenseEntry(
             row.id, row.amountPaise, row.merchantLabel, row.categoryId, names[row.categoryId], row.reportDate,
-            row.localVersion, row.beneficiaryLabel, row.refundOfId, shared = row.sharedId != null,
+            row.localVersion, row.beneficiaryLabel, row.refundOfId, row.sharedId,
         )
 
         private fun accounting(row: LocalTransactionEntity) = AccountingRecord(

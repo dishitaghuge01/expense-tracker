@@ -27,6 +27,8 @@ data class FamilyEntry(
 }
 /** A change the server refused. [amountPaise] is null when it was a removal. */
 data class RefusedChange(val amountPaise: Long?, val note: String?, val code: String)
+/** Why the family does not have an expense, or with [older] does not have your latest change to it. */
+data class Refusal(val code: String, val older: Boolean)
 data class FamilyView(
     val name: String, val owner: Boolean, val members: List<FamilyMember>, val month: YearMonth, val netPaise: Long,
     /** Everyone in the family, also with nothing this month. Together they make [netPaise]. */
@@ -84,6 +86,12 @@ class Family internal constructor(
         emitAll(database().family().observeWaiting().map { all -> all.filter { it.refusal == null }.maxOfOrNull { it.position } })
     }
 
+    /** What the server refused, by the expense's ID in the family's list. */
+    fun observeRefusals(): Flow<Map<UUID, Refusal>> = flow {
+        val dao = database().family()
+        emitAll(combine(dao.observeTransactions(), dao.observeWaiting(), ::refusals))
+    }
+
     /** Shares an expense with its refunds. Returns the family's category it went under. */
     suspend fun share(expense: UUID): String = database().family().shareMatching(expense)
 
@@ -115,6 +123,13 @@ class Family internal constructor(
             val clean = ManualEntry.cleanLabel(name)
             require(clean != null && clean.length <= longest) { "INVALID_NAME" }
             return clean
+        }
+
+        internal fun refusals(sent: List<FamilyTransactionEntity>, outbox: List<FamilyOutboxEntity>): Map<UUID, Refusal> {
+            val known = sent.map { it.id }.toSet()
+            return outbox.filter { it.entity == "transaction" && it.refusal != null }.associate { change ->
+                UUID.fromString(change.itemKey).let { it to Refusal(change.refusal!!, older = it in known) }
+            }
         }
 
         /** What the family has, with this person's own waiting changes on top. A refused change does not count. */

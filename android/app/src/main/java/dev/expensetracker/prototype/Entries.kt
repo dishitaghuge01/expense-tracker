@@ -40,11 +40,12 @@ private const val STALE = "This changed in the meantime. Close and open it again
 @Composable
 fun EntryRow(entry: ExpenseEntry, today: LocalDate, showDate: Boolean = true, open: () -> Unit) {
     val name = entry.note ?: entry.categoryName ?: "Uncategorised"
+    val refusal = LocalRefusals.current[entry.sharedId]
     AmountRow(
         if (entry.refundOf == null) name else "Refund: $name",
         listOfNotNull(
             entry.categoryName.takeIf { entry.note != null }, entry.forWhom?.let { "for $it" }, dayLabel(entry.date, today).takeIf { showDate },
-            "shared".takeIf { entry.shared },
+            if (refusal == null) "shared".takeIf { entry.shared } else if (refusal.older) "change not shared" else "not shared",
         ).joinToString(" · ").ifEmpty { null },
         entry.effectPaise, Modifier.clickable(onClickLabel = "Open", onClick = open),
     )

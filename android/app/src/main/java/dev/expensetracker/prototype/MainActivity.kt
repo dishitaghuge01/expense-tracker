@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,13 +190,16 @@ private fun HomeScreen(
         places.removeState(page)
         open = open.dropLast(1)
     }
-    places.SaveableStateProvider(page) {
-        when (page) {
-            Page.SEARCH -> SearchPage(::leave)
-            Page.FAMILY -> syncing?.let { FamilyPage(it, ::leave) }
-            Page.WEEK -> WeekPage(repeating.count { it.isDue(today) }, ::leave)
-            Page.SETTINGS -> SettingsPage(month, repeating, backup, export, onLimitSet, offerTile, ::leave, switches) { family { show(Page.FAMILY) } }
-            Page.HOME -> HomePage(month, repeating, backup.due(today), syncing, sharing ?: familyShown, familyShown, { familyShown = it }, { shownMonth = it.toString() }, ::show, openQuickAdd)
+    val refusals = syncing?.let { latest(Unit, {}) { it.family.observeRefusals() } }.orEmpty()
+    CompositionLocalProvider(LocalRefusals provides refusals) {
+        places.SaveableStateProvider(page) {
+            when (page) {
+                Page.SEARCH -> SearchPage(::leave)
+                Page.FAMILY -> syncing?.let { FamilyPage(it, ::leave) { family {} } }
+                Page.WEEK -> WeekPage(repeating.count { it.isDue(today) }, ::leave)
+                Page.SETTINGS -> SettingsPage(month, repeating, backup, export, onLimitSet, offerTile, ::leave, switches) { family { show(Page.FAMILY) } }
+                Page.HOME -> HomePage(month, repeating, backup.due(today), syncing, sharing ?: familyShown, familyShown, { familyShown = it }, { shownMonth = it.toString() }, ::show, openQuickAdd)
+            }
         }
     }
 }

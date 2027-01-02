@@ -88,6 +88,16 @@ class FamilyViewTest {
         assertEquals(listOf(RefusedChange(60_000, "Milk", "INVALID_LABEL"), RefusedChange(null, null, "FORBIDDEN")), seen.refused)
     }
 
+    @Test fun `a refusal says whether the family has an older version`() {
+        val milk = sent(asha, 50_000)
+        val new = UUID.randomUUID()
+        val outbox = listOf(change(milk.id, 60_000, "INVALID_LABEL"), change(new, 700, "FORBIDDEN"), change(UUID.randomUUID(), 800))
+        assertEquals(
+            mapOf(milk.id to Refusal("INVALID_LABEL", older = true), new to Refusal("FORBIDDEN", older = false)),
+            Family.refusals(listOf(milk, sent(ravi, 100)), outbox),
+        )
+    }
+
     @Test fun `someone whose name has not arrived is still counted`() {
         val seen = Family.view(home, emptyList(), emptyList(), listOf(sent(ravi, 500)), emptyList(), december)
         assertEquals("Someone" to 500L, seen.entries.single().payer to seen.netPaise)
