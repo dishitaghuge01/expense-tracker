@@ -1,6 +1,6 @@
 # UI directions
 
-Four directions for quick entry and the home screen, each in light and dark. **The owner chose Auto meter on 30 December 2026.** The family pages below were approved the same day. Quick entry is built in app 0.12.0 and the home screen in 0.13.0 and the family pages in 0.14.0; the other pages follow. All names and amounts are made up.
+Four directions for quick entry and the home screen, each in light and dark. **The owner chose Auto meter on 30 December 2026.** The family pages below were approved the same day. Quick entry is built in app 0.12.0, the home screen in 0.13.0, the family pages in 0.14.0, and the other pages and pop-up windows in 0.15.0. All names and amounts are made up.
 
 | | [Kolam](mockups/kolam.png) | [Masala dabba](mockups/dabba.png) | [Auto meter](mockups/meter.png) | [Mumbai Local](mockups/local.png) |
 |---|---|---|---|---|
