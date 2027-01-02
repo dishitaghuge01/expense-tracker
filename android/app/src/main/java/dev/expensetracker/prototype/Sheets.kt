@@ -1,5 +1,6 @@
 package dev.expensetracker.prototype
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -39,8 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -155,9 +161,12 @@ fun Sheet(
                     IconButton(onClick = { if (!sheet.busy) sheet.leave() }) { Icon(CloseIcon, "Close", Modifier.size(24.dp)) }
                 }
             }
+            val scroll = rememberScrollState()
+            // The box being typed in sits at the very end then.
+            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             Column(
-                (if (tall) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(start = 20.dp, end = 20.dp, top = if (title == null) 16.dp else 4.dp),
+                (if (tall) Modifier.weight(1f, fill = false).then(if (typing) Modifier else Modifier.moreBelow(scroll)).verticalScroll(scroll) else Modifier)
+                    .padding(start = 20.dp, end = 20.dp, top = if (title == null) 16.dp else 4.dp, bottom = 8.dp),
                 content = content,
             )
             buttons()
@@ -177,6 +186,19 @@ private fun ButtonPair(quiet: SheetButton?, main: SheetButton, enabled: Boolean 
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (quiet != null) LineButton(quiet.text, Modifier.weight(1f).fillMaxHeight(), enabled, onQuiet)
             MainButton(main.text, Modifier.weight(1f), enabled, main.onClick)
+        }
+    }
+}
+
+/** Fades out the end of what scrolls, as a sign that there is more. */
+@Composable
+fun Modifier.moreBelow(scroll: ScrollState): Modifier {
+    val panel = Meter.colors.panel
+    return drawWithContent {
+        drawContent()
+        val fade = 20.dp.toPx()
+        if (scroll.canScrollForward) {
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, panel), size.height - fade, size.height), Offset(0f, size.height - fade))
         }
     }
 }

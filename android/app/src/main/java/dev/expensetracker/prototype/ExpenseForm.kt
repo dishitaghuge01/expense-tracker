@@ -125,7 +125,9 @@ fun ExpenseSheet(
                 modifier = modifier.onFocusChanged { choosingPerson = it.hasFocus; if (it.hasFocus) keys = false },
             ) { forWhom = it.take(40); sheet.problem = null }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(if (choosingPerson) 12.dp else 4.dp))
+        // Above the box, where the keyboard does not cover them.
+        if (choosingPerson) PeopleChoice(people, forWhom) { forWhom = it }
         if (!askFor || largeText()) {
             noteField(Modifier)
             if (askFor) personField(Modifier)
@@ -135,7 +137,6 @@ fun ExpenseSheet(
                 personField(Modifier.weight(1f))
             }
         }
-        if (askFor && choosingPerson) PeopleChoice(people, forWhom) { forWhom = it }
         more { sheet.problem = it }
     }
 }

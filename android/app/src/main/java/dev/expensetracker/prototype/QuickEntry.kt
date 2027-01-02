@@ -33,12 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -177,17 +173,10 @@ private fun Categories(all: List<CategoryChoice>?, columns: Int, gap: Dp, modifi
     }
     val rows = all.chunked(columns)
     val scroll = rememberScrollState()
-    val panel = Meter.colors.panel
     Column(
         // Part of the fifth row stays visible, as a sign that there is more.
         modifier.then(if (rows.size > 4) Modifier.heightIn(max = 240.dp) else Modifier)
-            .drawWithContent {
-                drawContent()
-                val fade = 20.dp.toPx()
-                if (scroll.canScrollForward) {
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, panel), size.height - fade, size.height), Offset(0f, size.height - fade))
-                }
-            }.verticalScroll(scroll),
+            .moreBelow(scroll).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         rows.forEach { row ->

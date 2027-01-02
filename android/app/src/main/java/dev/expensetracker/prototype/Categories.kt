@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -86,7 +88,10 @@ private fun CategoryDialog(category: Category?, close: () -> Unit) {
         },
         draft = true,
     ) {
-        Field("Name", name, keys = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) { name = it; sheet.problem = null }
+        val here = remember { FocusRequester() }
+        // There is nothing else to do here. When editing, the other button may be what is wanted.
+        LaunchedEffect(Unit) { if (category == null) here.requestFocus() }
+        Field("Name", name, Modifier.focusRequester(here), keys = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) { name = it; sheet.problem = null }
         Text(
             when {
                 category == null -> "You can use it as soon as you save it."
