@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,7 +82,8 @@ internal fun ListPage(title: String, back: () -> Unit, content: LazyListScope.()
     BackHandler(onBack = back)
     Scaffold(Modifier.fillMaxSize()) { insets ->
         LazyColumn(
-            Modifier.padding(insets).padding(horizontal = 20.dp), contentPadding = PaddingValues(bottom = 24.dp),
+            // The keyboard makes the page shorter instead of covering the end of it.
+            Modifier.padding(insets).consumeWindowInsets(insets).imePadding().padding(horizontal = 20.dp), contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "title") {

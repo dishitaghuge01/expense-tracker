@@ -6,10 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,8 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,28 +112,36 @@ internal fun familyMonth(syncing: FamilySyncing, month: YearMonth, today: LocalD
     )
 }
 
-/** Everyone with their colour and what they spent, three next to each other where it fits. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Everyone with their colour and what they spent, in up to three columns: as many as the longest amount leaves room for. */
 @Composable
 private fun People(people: List<PersonTotal>) = Column {
+    val measurer = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)) {
-        val third = (maxWidth - 17.dp) / 3
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            people.forEach {
-                Row(
-                    Modifier.widthIn(min = third).semantics(mergeDescendants = true) {},
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Pane(it.number)
-                    Column {
-                        Text(if (it.number == 0) "You" else it.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 20.sp)
-                        Text(Inr.short(it.netPaise), maxLines = 1, style = AmountStyle)
-                    }
+        val longest = people.maxOfOrNull { measurer.measure(Inr.short(it.netPaise), AmountStyle).size.width } ?: 0
+        // The colour and the spaces next to it take 37 dp.
+        val cell = with(LocalDensity.current) { longest.toDp() } + 37.dp
+        val columns = (maxWidth / cell).toInt().coerceIn(1, 3)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            people.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { Person(it, Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
     HorizontalDivider(thickness = 2.dp, color = Meter.colors.ink)
+}
+
+@Composable
+private fun Person(person: PersonTotal, modifier: Modifier) = Row(
+    modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Pane(person.number)
+    Column {
+        Text(if (person.number == 0) "You" else person.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 20.sp)
+        Text(Inr.short(person.netPaise), maxLines = 1, style = AmountStyle)
+    }
 }
 
 /** When the list last came from the server. A tap asks again. */
